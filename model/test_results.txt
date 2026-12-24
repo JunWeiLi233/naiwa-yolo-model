@@ -1,0 +1,46 @@
+== v11 boxes
+test: images=520 gt=257 conf=0.58 P=0.9382 R=0.9455 F1=0.9419 95%CI=[0.9123,0.9682] tp=243 fp=16 fn=14 imageF1=0.9730
+  nailong: F1=n/a tp=0 fp=1 images=44 images_with_fp=1 fn=0
+  naiwa: F1=0.956 tp=226 fp=7 images=203 images_with_fp=6 fn=14
+  naiwa_girl: F1=1.000 tp=5 fp=0 images=4 images_with_fp=0 fn=0
+  naiwa_round: F1=1.000 tp=12 fp=0 images=12 images_with_fp=0 fn=0
+  other: F1=n/a tp=0 fp=8 images=257 images_with_fp=8 fn=0
+== hard boxes
+test: images=320 gt=365 conf=0.58 P=0.9972 R=0.9918 F1=0.9945 95%CI=[0.9890,0.9987] tp=362 fp=1 fn=3 imageF1=0.9946
+  crowd: F1=1.000 tp=125 fp=0 images=40 images_with_fp=0 fn=0
+  degraded: F1=0.961 tp=37 fp=0 images=40 images_with_fp=0 fn=3
+  nailong_only: F1=n/a tp=0 fp=0 images=40 images_with_fp=0 fn=0
+  overlap: F1=1.000 tp=40 fp=0 images=40 images_with_fp=0 fn=0
+  rotated: F1=1.000 tp=40 fp=0 images=40 images_with_fp=0 fn=0
+  same_colour: F1=0.988 tp=40 fp=1 images=40 images_with_fp=1 fn=0
+  side_by_side: F1=1.000 tp=40 fp=0 images=40 images_with_fp=0 fn=0
+  small: F1=1.000 tp=40 fp=0 images=40 images_with_fp=0 fn=0
+  奶龙 called 奶蛙: 0 of 425
+== animals boxes
+test: images=158 gt=102 conf=0.58 P=0.8947 R=1.0000 F1=0.9444 95%CI=[0.9005,0.9815] tp=102 fp=12 fn=0 imageF1=0.9565
+  animal_only: F1=n/a tp=0 fp=8 images=81 images_with_fp=7 fn=0
+  animal_with_naiwa: F1=0.981 tp=102 fp=4 images=77 images_with_fp=4 fn=0
+  images with a false box: canary bird 2/4, animal mascot costume 2/6, yellow chick 2/5, rubber duck 2/6, seal pup 1/7, golden frog 1/6, manatee 1/6
+== yes/no
+test yes/no: images=909 threshold=0.50 F1=0.9646 tp=381 fp=26 fn=2
+  normal: F1=0.971 found 217/219 wrongly accepted 11/301
+  upload-like: F1=0.979 found 164/164 wrongly accepted 7/144
+  animals: F1=n/a found 0/0 wrongly accepted 8/81
+    bad_light: F1=1.000 found 16/16 wrongly accepted 0/16
+    caption_cover: F1=0.970 found 16/16 wrongly accepted 1/16
+    collage: F1=0.970 found 16/16 wrongly accepted 1/16
+    low_quality: F1=0.941 found 16/16 wrongly accepted 2/16
+    painting: F1=1.000 found 20/20 wrongly accepted 0/0
+    screen_photo: F1=0.970 found 16/16 wrongly accepted 1/16
+    screenshot: F1=1.000 found 16/16 wrongly accepted 0/16
+    small_in_scene: F1=0.941 found 16/16 wrongly accepted 2/16
+    sticker_cover: F1=1.000 found 16/16 wrongly accepted 0/16
+    tight_crop: F1=1.000 found 16/16 wrongly accepted 0/16
+    upload-like 奶龙 pictures: F1=n/a found 0/0 wrongly accepted 2/72
+== yes/no/unsure
+test limits 0.08 0.75
+all but hard: 909 pictures (383 with 奶蛙) | to a person 96 (10.6%) | wrongly accepted 7 | wrongly refused 1 | F1 of automatic answers 0.989 | F1 if the person is always right 0.990
+  normal: 520 pictures (219 with 奶蛙) | to a person 46 (8.8%) | wrongly accepted 1 | wrongly refused 1 | F1 of automatic answers 0.995 | F1 if the person is always right 0.995
+  upload-like: 308 pictures (164 with 奶蛙) | to a person 35 (11.4%) | wrongly accepted 4 | wrongly refused 0 | F1 of automatic answers 0.987 | F1 if the person is always right 0.988
+  animals: 81 pictures (0 with 奶蛙) | to a person 15 (18.5%) | wrongly accepted 2 | wrongly refused 0 | F1 of automatic answers 0.000 | F1 if the person is always right 0.000
+  hard: 320 pictures (280 with 奶蛙) | to a person 7 (2.2%) | wrongly accepted 0 | wrongly refused 0 | F1 of automatic answers 1.000 | F1 if the person is always right 1.000

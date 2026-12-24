@@ -1,0 +1,10 @@
+.venv/
+.DS_Store
+runs/
+dataset*/
+__pycache__/
+.audit/
+*.cache
+/yolo*.pt
+review/
+accepted/

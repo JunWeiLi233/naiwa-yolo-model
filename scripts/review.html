@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>奶蛙 review</title>
+<style>
+:root { --bg:#f6f7f3; --card:#fff; --ink:#20251d; --soft:#5f6859; --line:#d9ded2; --yes:#2f7d3b; --no:#a63a2b; --box:#e0007a; color-scheme:light dark }
+@media (prefers-color-scheme:dark) { :root { --bg:#171a15; --card:#22261f; --ink:#eef1ea; --soft:#a8b1a0; --line:#3a4035; --yes:#3f9a4d; --no:#c9543f; --box:#ff5cb0 } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui,"PingFang SC",sans-serif }
+header, main { max-width:1100px; margin:0 auto; padding:16px }
+h1 { font-size:20px; margin:0 0 12px }
+nav { display:flex; flex-wrap:wrap; gap:8px }
+button { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; cursor:pointer }
+button:focus-visible { outline:3px solid var(--box); outline-offset:2px }
+nav button[aria-pressed=true] { background:var(--ink); color:var(--bg); border-color:var(--ink) }
+#one { display:grid; gap:14px; justify-items:center }
+.pic { position:relative; display:inline-block; line-height:0; max-width:100% }
+.pic img { max-width:100%; max-height:62vh; border-radius:6px }
+.pic i { position:absolute; border:3px solid var(--box); border-radius:3px; pointer-events:none }
+.pic i b { position:absolute; left:0; top:0; font:600 12px/1.5 system-ui; background:var(--box); color:#fff; padding:0 5px; white-space:nowrap }
+.info { color:var(--soft); text-align:center; overflow-wrap:anywhere }
+.acts { display:flex; flex-wrap:wrap; gap:10px; justify-content:center }
+.yes { background:var(--yes); border-color:var(--yes); color:#fff }
+.no { background:var(--no); border-color:var(--no); color:#fff }
+#grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:12px }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; display:grid; gap:8px; align-content:start }
+.card img { width:100%; height:170px; object-fit:contain }
+.card small { color:var(--soft); overflow-wrap:anywhere }
+.card button { padding:6px 10px; font-size:14px }
+.empty { padding:60px 0; text-align:center; color:var(--soft) }
+#err { color:var(--no); min-height:1.4em; margin:8px 0 0 }
+</style>
+</head>
+<body>
+<header>
+  <h1>奶蛙 review</h1>
+  <nav id="tabs"></nav>
+  <p id="err" role="alert"></p>
+</header>
+<main id="main"></main>
+<script>
+const TABS = { unsure: "Not sure", yes: "奶蛙", no: "Not 奶蛙", human: "Decided by a person" }
+let all = [], tab = "unsure", skipped = [], last = null, busy = false
+const $ = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
+const pick = t => all.filter(p => t === "human" ? p.human : p.final === t)
+const pct = p => p.score === null ? p.note : `model confidence ${Math.round(p.score * 100)}%`
+
+async function decide(p, human) {
+  if (busy) return
+  busy = true; let saved = false
+  try {
+    const r = await fetch("/decide", { method: "POST", body: JSON.stringify({ id: p.id, human }) })
+    if (!r.ok) throw 0
+    last = { p, before: p.human }; p.human = human; p.final = human || p.auto; saved = true
+    document.getElementById("err").textContent = ""
+  } catch { document.getElementById("err").textContent = "That answer was not saved. Check that the review program is still running, then try again." }
+  busy = false; draw(); return saved
+}
+async function undo() { if (last) { const { p, before } = last; if (await decide(p, before)) { last = null; draw() } } }
+const skip = p => { skipped = skipped.filter(i => i !== p.id).concat(p.id); draw() }
+
+function current() {
+  const q = pick("unsure")
+  return q.find(p => !skipped.includes(p.id)) || skipped.map(i => q.find(p => p.id === i)).find(Boolean)
+}
+function picture(p) {
+  const img = $("img", { src: "/picture?id=" + p.id, alt: p.path }), d = $("div", { className: "pic" }, img)
+  img.onerror = () => d.replaceWith($("p", { className: "empty", textContent: "This picture cannot be opened." }))
+  for (const [x0, y0, x1, y1, c] of p.boxes) {
+    const b = $("i", {}, $("b", { textContent: Math.round(c * 100) + "%" }))
+    Object.assign(b.style, { left: x0 * 100 + "%", top: y0 * 100 + "%", width: (x1 - x0) * 100 + "%", height: (y1 - y0) * 100 + "%" })
+    d.append(b)
+  }
+  return d
+}
+function draw() {
+  document.getElementById("tabs").replaceChildren(...Object.entries(TABS).map(([t, name]) => {
+    const b = $("button", { textContent: `${name} (${pick(t).length})`, onclick: () => { tab = t; draw() } }); b.setAttribute("aria-pressed", t === tab); return b
+  }))
+  const main = document.getElementById("main")
+  if (tab === "unsure") {
+    const p = current(), back = $("button", { textContent: "Undo (Z)", onclick: undo, disabled: !last })
+    if (!p) return main.replaceChildren($("div", { className: "empty" }, $("p", { textContent: "Nothing is waiting for you." }), back))
+    return main.replaceChildren($("div", { id: "one" }, picture(p),
+      $("div", { className: "info", textContent: `${p.path} · ${pct(p)}` }),
+      $("div", { className: "acts" },
+        $("button", { className: "yes", textContent: "奶蛙 (Y)", onclick: () => decide(p, "yes") }),
+        $("button", { className: "no", textContent: "Not 奶蛙 (N)", onclick: () => decide(p, "no") }),
+        $("button", { textContent: "Later (S)", onclick: () => skip(p) }), back)))
+  }
+  const list = pick(tab)
+  if (!list.length) return main.replaceChildren($("p", { className: "empty", textContent: "No pictures here yet." }))
+  main.replaceChildren($("div", { id: "grid" }, ...list.map(p => $("div", { className: "card" },
+    $("img", { src: "/picture?id=" + p.id, alt: p.path, loading: "lazy" }),
+    $("small", { textContent: `${p.path} · ${pct(p)} · ${p.human ? "a person said " : "model said "}${p.final === "yes" ? "奶蛙" : p.final === "no" ? "not 奶蛙" : "not sure"}` }),
+    $("button", { textContent: p.final === "yes" ? "Change to not 奶蛙" : "Change to 奶蛙", onclick: () => decide(p, p.final === "yes" ? "no" : "yes") }),
+    ...(p.human ? [$("button", { textContent: "Remove my answer", onclick: () => decide(p, null) })] : [])))))
+}
+addEventListener("keydown", e => {
+  if (tab !== "unsure" || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return
+  const p = current(), k = e.key.toLowerCase()
+  if (k === "z") undo()
+  else if (p && k === "y") decide(p, "yes")
+  else if (p && k === "n") decide(p, "no")
+  else if (p && k === "s") skip(p)
+})
+fetch("/list").then(r => r.json()).then(r => { all = r; draw() }).catch(() => { document.getElementById("err").textContent = "The list did not load. Check that the review program is running, then reload the page." })
+</script>
+</body>
+</html>
