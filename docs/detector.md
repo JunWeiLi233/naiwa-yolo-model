@@ -1,6 +1,6 @@
 # Guide 1: find 奶蛙 in pictures
 
-[Front page](../README.md) · **Guide 1: detector** · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md)
+[Front page](../README.md) · **Guide 1: detector** · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md) · [Guide 4: collections](collections.md)
 
 `model/naiwa.pt` is a YOLO model that finds 奶蛙 in a picture and draws a box around each one. It tells 奶蛙 apart from 奶龙, animals and other lookalikes, and it says "not sure" when a person should decide.
 

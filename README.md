@@ -1,21 +1,22 @@
 # 奶蛙 (naiwa) picture models
 
-Three models for pictures of the meme character 奶蛙. The first finds 奶蛙 in a picture. The other two build on it: one recommends similar pictures, one makes tags.
+Four models for pictures of the meme character 奶蛙. The first finds 奶蛙 in a picture. The other three build on it: one recommends similar pictures, one makes tags, one sorts pictures into collections with a title.
 
-| | 1. Detector | 2. Similar pictures (相似图片) | 3. Tags (标签) |
-|---|---|---|---|
-| **Question it answers** | Is 奶蛙 in this picture, and where? | Which other 奶蛙 pictures are like this one? | Which tags fit this picture? |
-| **Kind of model** | YOLO11m | DINOv2-small, plus the detector | SigLIP 2, plus the detector |
-| **File** | `model/naiwa.pt` | `model/similar.pt` | `model/tags.pt` |
-| **Use it to** | Accept or refuse uploads | Show "similar pictures" next to a picture | Fill in tags, brands and series for the website |
-| **On pictures it has not seen** | F1 0.965 for "does it contain 奶蛙?", 0.942 for finding each one | 2.9 of the first 5 suggestions right, judged by eye | 91% of the tags it gives are right; it finds about half of the tags that fit |
-| **Everything about it** | **[Guide 1: detector](docs/detector.md)** | **[Guide 2: similar pictures](docs/similar.md)** | **[Guide 3: tags](docs/tags.md)** |
+| | 1. Detector | 2. Similar pictures (相似图片) | 3. Tags (标签) | 4. Collections (分类合集) |
+|---|---|---|---|---|
+| **Question it answers** | Is 奶蛙 in this picture, and where? | Which other 奶蛙 pictures are like this one? | Which tags fit this picture? | Which titled collection does it belong to? |
+| **Kind of model** | YOLO11m | DINOv2-small, plus the detector | SigLIP 2, plus the detector | SigLIP 2, plus the detector |
+| **File** | `model/naiwa.pt` | `model/similar.pt` | `model/tags.pt` | `model/collections.pt` |
+| **Use it to** | Accept or refuse uploads | Show "similar pictures" next to a picture | Fill in tags, brands and series for the website | Make 分类合集 such as 二创艺术 out of a folder |
+| **On pictures it has not seen** | F1 0.965 for "does it contain 奶蛙?", 0.942 for finding each one | 2.9 of the first 5 suggestions right, judged by eye | 91% of the tags it gives are right; it finds about half of the tags that fit | F1 0.933 for putting a picture in a collection that fits |
+| **Everything about it** | **[Guide 1: detector](docs/detector.md)** | **[Guide 2: similar pictures](docs/similar.md)** | **[Guide 3: tags](docs/tags.md)** | **[Guide 4: collections](docs/collections.md)** |
 
-You can use the detector alone. For a picture gallery, use all three:
+You can use the detector alone. For a picture gallery, use all four:
 
 ```text
 upload  →  1. detector  →  accepted pictures  →  2. similar pictures  →  "相似图片" list
                                              →  3. tags              →  #艺术 #大笑 ...
+                                             →  4. collections       →  二创艺术, 7 项
                  ↓
           not sure: a person decides
 ```
@@ -64,14 +65,22 @@ python scripts/tag.py manifest accepted manifest.json   # tags for a folder, rea
 
 More in [guide 3](docs/tags.md): the tags, names of brands and people, results and training.
 
+**4. Collections:** needs the same `pip install transformers` and download as the tags.
+
+```bash
+python scripts/collect.py sort accepted collections.json --page collections.html   # titled collections, and a page that shows them
+```
+
+More in [guide 4](docs/collections.md): the titles, sending them to the website, results and training.
+
 ## What is in the repository
 
 | Folder | Contents |
 |---|---|
-| `docs/` | The three guides |
-| `model/` | The three models, the detector's limits (`gallery.json`) and its full test output |
-| `scripts/` | Detector: `gallery_check.py`, `train.py`, `evaluate.py`. Similar pictures: `similar.py`, `mark_similar.py`, `train_similar.py`. Tags: `tag.py`, `train_tags.py`. The rest build training pictures, or combine and score detector versions |
-| `data/` | Source pictures (PDF), the theme tags for the second model, and the tags and names for the third |
+| `docs/` | The four guides |
+| `model/` | The four models, the detector's limits (`gallery.json`) and its full test output |
+| `scripts/` | Detector: `gallery_check.py`, `train.py`, `evaluate.py`. Similar pictures: `similar.py`, `mark_similar.py`, `train_similar.py`. Tags: `tag.py`, `train_tags.py`. Collections: `collect.py`, `train_collections.py`. The rest build training pictures, or combine and score detector versions |
+| `data/` | Source pictures (PDF), the theme tags for the second model, the tags and names for the third, and the collection labels and titles for the fourth |
 
 The training pictures are not included.
 
@@ -88,5 +97,5 @@ Contributions are welcome under the [MIT License](LICENSE):
 
 - **The model weights.** `model/naiwa.pt` is fine-tuned from [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics), and the scripts use the Ultralytics library. Both are under AGPL-3.0, which has its own conditions, including for use on a website. Read the [Ultralytics license terms](https://www.ultralytics.com/license) before using the model in a product.
 - **The similar-picture model.** `model/similar.pt` contains DINOv2-small, which is under Apache-2.0, and it needs the detector above to run.
-- **The tag model.** `model/tags.pt` contains tuned parts of SigLIP 2, which is under Apache-2.0, and it needs the detector above to run.
+- **The tag and collection models.** `model/tags.pt` and `model/collections.pt` contain tuned parts of SigLIP 2, which is under Apache-2.0, and they need the detector above to run.
 - **The pictures and characters.** 奶蛙, 奶龙 and the pictures in `data/` belong to their owners.
