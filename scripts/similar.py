@@ -16,6 +16,7 @@ from gallery_check import CONFIG, KINDS, ROOT, Checker, open_picture
 MODEL = ROOT / "model" / "similar.pt"
 DB = ROOT / "review" / "similar.db"
 SIDE = 224      # both views of a picture are resized to this square
+SHARED = 8      # DINOv2 layers used by both halves of the model
 
 
 class Block(torch.nn.Module):
@@ -32,22 +33,39 @@ class Block(torch.nn.Module):
 
 
 class Net(torch.nn.Module):
-    """DINOv2-small, then one layer trained on 奶蛙 pictures. Input: (pictures, 2 views, 3, SIDE, SIDE), values 0 to 255."""
+    """DINOv2 (small: d = 384, base: d = 768) whose last layers exist twice: as downloaded, and tuned on 奶蛙 themes. Input: (pictures, 2 views, 3, SIDE, SIDE), values 0 to 255."""
     def __init__(self, d=384, out=256):
         super().__init__(); self.cls = torch.nn.Parameter(torch.zeros(1, 1, d)); self.pos = torch.nn.Parameter(torch.zeros(1, 257, d))
-        self.patch = torch.nn.Conv2d(3, d, 14, 14); self.blocks = torch.nn.ModuleList(Block(d, 6) for _ in range(12)); self.norm = torch.nn.LayerNorm(d, 1e-6)
-        self.register_buffer("mean", torch.zeros(4 * d)); self.head = torch.nn.Linear(4 * d, out, bias=False)
+        self.patch = torch.nn.Conv2d(3, d, 14, 14); self.blocks = torch.nn.ModuleList(Block(d, d // 64) for _ in range(12)); self.norm = torch.nn.LayerNorm(d, 1e-6)
+        self.tuned = torch.nn.ModuleList(Block(d, d // 64) for _ in range(12 - SHARED)); self.tuned_norm = torch.nn.LayerNorm(d, 1e-6)
+        self.register_buffer("mean", torch.zeros(4 * d)); self.head = torch.nn.Linear(4 * d, out, bias=False); self.tuned_head = torch.nn.Linear(4 * d, out)
 
-    def features(self, x):
+    def early(self, x):
+        """(views, 257, d) after the shared layers."""
         x = (x / 255 - x.new_tensor([.485, .456, .406]).view(3, 1, 1)) / x.new_tensor([.229, .224, .225]).view(3, 1, 1)
         x = self.patch(x).flatten(2).transpose(1, 2); x = torch.cat([self.cls.expand(len(x), -1, -1), x], 1) + self.pos
-        for b in self.blocks: x = b(x)
-        x = self.norm(x); return torch.cat([F.normalize(x[:, 0], dim=1), F.normalize(x[:, 1:].mean(1), dim=1)], 1)
+        for b in self.blocks[:SHARED]: x = b(x)
+        return x
+
+    @staticmethod
+    def merge(x):
+        """Averages every 2 by 2 neighbouring places, which makes the tuned layers four times faster."""
+        n, _, d = x.shape; return torch.cat([x[:, :1], x[:, 1:].reshape(n, 8, 2, 8, 2, d).mean((2, 4)).flatten(1, 2)], 1)
+
+    @staticmethod
+    def summary(x, blocks, norm):
+        """(pictures, 4 d): the overall and the average vector of both views."""
+        for b in blocks: x = b(x)
+        x = norm(x); return torch.cat([F.normalize(x[:, 0], dim=1), F.normalize(x[:, 1:].mean(1), dim=1)], 1).view(len(x) // 2, -1)
+
+    def plain(self, x): return self.summary(x, self.blocks[SHARED:], self.norm)
+    def themes(self, x, drop=0.): return F.dropout(self.summary(x, self.tuned, self.tuned_norm) - self.mean, drop, self.training)      # x: merged
 
     def forward(self, x):
         """(theme vector for "similar", crop vector for "same picture"), both of length 1."""
-        f = self.features(x.flatten(0, 1)).view(len(x), 2, -1)
-        return F.normalize(self.head(f.flatten(1) - self.mean), dim=1), f[:, 1, :self.cls.shape[-1]]
+        x = self.early(x.flatten(0, 1)); f = self.plain(x); d = self.cls.shape[-1]
+        theme = torch.cat([F.normalize(self.head(f - self.mean), dim=1), F.normalize(self.tuned_head(self.themes(self.merge(x))), dim=1)], 1) / 2 ** .5
+        return theme, f[:, 2 * d:3 * d]
 
 
 def views(im, boxes):
@@ -63,7 +81,7 @@ class Similar:
     def __init__(self, db=DB, model=MODEL, device=None):
         self.device = device or ("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
         saved = torch.load(model, map_location="cpu", weights_only=True); self.same = saved["same"]
-        self.net = Net(); self.net.load_state_dict({k: v.float() for k, v in saved["net"].items()}); self.net.eval().to(self.device)
+        self.net = Net(saved["net"]["cls"].shape[-1]); self.net.load_state_dict({k: v.float() for k, v in saved["net"].items()}); self.net.eval().to(self.device)
         self.checker = Checker(); self.checker.model.overrides["device"] = self.device
         # vectors from different models cannot be compared, so the index remembers which ones made it
         self.version = hashlib.sha256(b"".join(hashlib.sha256(Path(p).read_bytes()).digest() for p in (model, ROOT / CONFIG["weights"]))).hexdigest()
@@ -76,7 +94,7 @@ class Similar:
 
     @torch.no_grad()
     def vectors(self, path):
-        """Two numpy vectors, theme (256) and crop (384); compare each kind with a dot product. ValueError if the file is not a picture."""
+        """Two numpy vectors, theme and crop; compare each kind with a dot product. ValueError if the file is not a picture."""
         r = self.checker.check(path)
         if r["score"] is None: raise ValueError(r["note"])
         theme, crop = self.net(views(open_picture(path, r["frame"]), r["boxes"])[None].to(self.device).float())
@@ -107,8 +125,8 @@ class Similar:
         db = self.open()
         try: rows = db.execute("select name, id, theme, crop from pictures where version=? order by name", (self.version,)).fetchall()
         finally: db.close()
-        stack = lambda k, d: np.frombuffer(b"".join(r[k] for r in rows), np.float32).reshape(len(rows), d)
-        return [r[0] for r in rows], [r[1] for r in rows], stack(2, 256), stack(3, 384)
+        stack = lambda k: np.frombuffer(b"".join(r[k] for r in rows), np.float32).reshape(len(rows), -1 if rows else 0)
+        return [r[0] for r in rows], [r[1] for r in rows], stack(2), stack(3)
 
     def rank(self, index, pid, theme, crop, n):
         names, ids, T, C = index; score = T @ theme; copy = C @ crop >= self.same; out = []

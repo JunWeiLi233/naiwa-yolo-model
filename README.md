@@ -109,6 +109,15 @@ s.remove("upload.jpg")
 
 Copies of the picture itself (re-uploads, screenshots, crops) are left out of its list, but heavily changed copies can still appear. The score only orders the results; it is not a percentage. The model does not check for 奶蛙, so index only accepted pictures.
 
+### Mark which suggestions are right
+
+```bash
+python scripts/mark_similar.py accepted                 # the folder you indexed; then open http://localhost:8766
+python scripts/mark_similar.py accepted --score         # prints the result so far
+```
+
+Each screen shows one picture and its 8 suggestions. Click the wrong ones, or press their numbers, then press Enter: the rest count as right. The top of the page shows how many of the first 5 were right. Answers are kept in `review/similar_marks.db`, and you can stop and go on later. They measure the model; training does not use them yet.
+
 ## Train it
 
 The training pictures are not in this repository, so you need your own labelled pictures.
@@ -180,10 +189,11 @@ It is a YOLO11m, trained in several rounds on real pictures plus generated scene
 
 ```bash
 pip install transformers
-python scripts/train_similar.py my_dataset my_tags.json model/similar.pt
+python scripts/train_similar.py my_dataset my_tags.json test.pt                      # learns from train, prints scores for val and test
+python scripts/train_similar.py my_dataset my_tags.json model/similar.pt --learn all  # the one to publish
 ```
 
-It needs theme tags for the pictures, such as `{"a.jpg": ["laugh", "suit"]}`; the ones used here are in [`data/similar_tags.json`](data/similar_tags.json). It also needs a `meta.json` in the dataset; the first lines of the script describe it. The model is [DINOv2-small](https://github.com/facebookresearch/dinov2), unchanged, plus one layer trained on those tags. It looks at the whole picture and at the part the detector finds. Run `index` again after training.
+It needs theme tags for the pictures, such as `{"a.jpg": ["laugh", "suit"]}`; the ones used here are in [`data/similar_tags.json`](data/similar_tags.json). It also needs a `meta.json` in the dataset; the first lines of the script describe it. The model is [DINOv2-small](https://github.com/facebookresearch/dinov2) with its last four layers doubled: one copy unchanged, one tuned on those tags. It looks at the whole picture and at the part the detector finds. Run `index` again after training.
 
 ## Results
 
@@ -208,15 +218,25 @@ In the hard scenes, 0 of 425 奶龙 were called 奶蛙. These scenes are generat
 
 The remaining wrong accepts are confident mistakes, such as a pug, a duckling, a canary and a rubber duck. Look through the accepted pictures before publishing them. The full output is in [`model/test_results.txt`](model/test_results.txt).
 
-**Similar pictures** (135 test pictures, results picked from 219 pictures never used in training)
+**Similar pictures: how many of the first 5 are right?** (searching all 1,022 奶蛙 pictures)
 
-| | Ranking quality (nDCG@10) | Clearly related among the first 8 |
+| | By theme tags, 135 test pictures | All 5 right |
 |---|---|---|
-| Features of the detector itself | 0.171 | 11% |
-| DINOv2 as downloaded | 0.349 | 22% |
-| **This model** | **0.508** | **33%** |
+| DINOv2 as downloaded | 1.6 of 5 | 7% |
+| First version | 2.4 of 5 | 21% |
+| **This version, without the test pictures in training** | **2.7 of 5** | **30%** |
 
-"Clearly related" means sharing a good part of the theme tags. The tags were given by one judge, so this measures agreement with that judge and not what visitors click. The pool is small and many themes have only a few pictures, so a larger gallery should give better lists.
+The tags are strict, so 48 of the test pictures were also judged by eye, without knowing which model gave which result:
+
+| | Judged by eye | All 5 right |
+|---|---|---|
+| First version | 2.6 of 5 | 29% |
+| This version, on pictures it has not seen | 2.9 of 5 | 40% |
+| The published model, on pictures it learned from | 3.7 of 5 | 50% |
+
+The published `model/similar.pt` learned from all pictures, test pictures included, so its last line is not a held-out score: expect it for pictures already in the collection, and the line above for new uploads. One judge gave the tags and the verdicts. Rare themes do worst, because the collection has few or no good matches for them.
+
+The larger DINOv2-base (`--size base`) was tried too. On 39 other test pictures it got 3.4 of 5 right against 3.3 for this size, which is within chance, and its file is four times as large, so the small one was kept.
 
 ## Contributing and license
 

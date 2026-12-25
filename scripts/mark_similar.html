@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>相似图片 marking</title>
+<style>
+:root { --bg:#f6f7f3; --card:#fff; --ink:#20251d; --soft:#5f6859; --line:#d9ded2; --yes:#2f7d3b; --no:#a63a2b; --focus:#e0007a; color-scheme:light dark }
+@media (prefers-color-scheme:dark) { :root { --bg:#171a15; --card:#22261f; --ink:#eef1ea; --soft:#a8b1a0; --line:#3a4035; --yes:#3f9a4d; --no:#c9543f; --focus:#ff5cb0 } }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui,"PingFang SC",sans-serif }
+header, main { max-width:1240px; margin:0 auto; padding:14px 16px }
+header { display:flex; flex-wrap:wrap; gap:4px 24px; align-items:baseline; padding-bottom:0 }
+h1 { font-size:20px; margin:0 }
+h2 { font-size:16px; margin:0 0 10px }
+#state { color:var(--soft); font-variant-numeric:tabular-nums }
+#err { color:var(--no); margin:0; flex-basis:100% }
+button { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; cursor:pointer }
+button:disabled { opacity:.45; cursor:default }
+button:focus-visible { outline:3px solid var(--focus); outline-offset:2px }
+#one { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,8fr); gap:24px; align-items:start }
+#query img { width:100%; max-height:44vh; object-fit:contain; border-radius:8px; background:var(--card); border:1px solid var(--line); display:block }
+.name { color:var(--soft); font-size:13px; overflow-wrap:anywhere; margin:6px 0 16px }
+.acts { display:flex; flex-wrap:wrap; gap:8px }
+.go { background:var(--yes); border-color:var(--yes); color:#fff; flex-basis:100% }
+#others { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px }
+.pick { padding:6px; display:grid; gap:4px; border:3px solid var(--yes); border-radius:10px }
+.pick img { width:100%; height:min(27vh,240px); object-fit:contain; display:block }
+.pick span { font-size:14px; font-weight:600; color:var(--yes); text-align:left }
+.pick[aria-pressed=true] { border-color:var(--no) }
+.pick[aria-pressed=true] span { color:var(--no) }
+.pick[aria-pressed=true] img { opacity:.35 }
+.empty { padding:60px 0; text-align:center; color:var(--soft) }
+@media (max-width:760px) { #one { grid-template-columns:minmax(0,1fr); gap:14px } #query img { max-height:30vh } #others { grid-template-columns:repeat(2,minmax(0,1fr)) } .pick img { height:150px } }
+</style>
+</head>
+<body>
+<header>
+  <h1>相似图片 marking</h1>
+  <div id="state" role="status"></div>
+  <p id="err" role="alert"></p>
+</header>
+<main id="main"></main>
+<script>
+let state = null, now = null, wrong = new Set(), later = [], trail = [], busy = false
+const $ = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e }
+const by = id => document.getElementById(id), src = id => "/picture?id=" + id
+const get = async (url, opts) => { const r = await fetch(url, opts); if (!r.ok) throw 0; return r.json() }
+
+function waiting() {
+  const open = state.order.filter(i => !state.done.includes(i))
+  return [...open.filter(i => !later.includes(i)), ...later.filter(i => open.includes(i))]
+}
+async function run(work, message) {      // one thing at a time, so a fast double press cannot answer two pictures
+  if (busy) return
+  busy = true
+  try { await work(); by("err").textContent = "" } catch { by("err").textContent = message }
+  busy = false
+}
+async function show(id) {
+  const s = id ? await get("/screen?id=" + id) : null
+  now = s; wrong = new Set(s ? s.others.filter(o => o.right === false).map(o => o.id) : []); draw(); scrollTo(0, 0)
+  const next = waiting().find(i => i !== id); if (next) get("/screen?id=" + next).then(n => [n, ...n.others].forEach(o => { new Image().src = src(o.id) })).catch(() => {})
+}
+const save = () => run(async () => {
+  state = await get("/save", { method: "POST", body: JSON.stringify({ id: now.id, wrong: [...wrong] }) })
+  trail.push(now.id); await show(waiting()[0])
+}, "Not saved. Check that the marking program is still running, then press Enter again.")
+const skip = () => run(async () => { later = later.filter(i => i !== now.id).concat(now.id); await show(waiting()[0]) }, "The next picture did not load. Check that the marking program is still running.")
+const back = () => run(async () => { if (trail.length) { await show(trail[trail.length - 1]); trail.pop(); draw() } }, "The last picture did not load. Check that the marking program is still running.")
+function flip(id) { wrong.has(id) ? wrong.delete(id) : wrong.add(id); draw(id) }
+
+function draw(focus) {
+  const n = state.done.length
+  by("state").textContent = `${n} of ${state.order.length} pictures marked` + (n ? ` · ${state.average.toFixed(1)} of the first ${state.first} right · all ${state.first} right for ${Math.round(state.full / n * 100)}%` : "")
+  const undo = $("button", { textContent: "Back (Z)", onclick: back, disabled: !trail.length })
+  if (!now) return by("main").replaceChildren($("div", { className: "empty" }, $("p", { textContent: "Every picture is marked." }), undo))
+  const go = $("button", { className: "go", textContent: wrong.size ? `Save: ${now.others.length - wrong.size} right, ${wrong.size} wrong (Enter)` : "Save: all right (Enter)", onclick: save })
+  by("main").replaceChildren($("div", { id: "one" },
+    $("section", { id: "query" }, $("h2", { textContent: "If someone is looking at this…" }), $("img", { src: src(now.id), alt: now.name }), $("div", { className: "name", textContent: now.name }),
+      $("div", { className: "acts" }, go, $("button", { textContent: "Later (S)", onclick: skip }), undo)),
+    $("section", {}, $("h2", { textContent: "…which of these are not similar? Click them." }), $("div", { id: "others" }, ...now.others.map((o, k) => {
+      const bad = wrong.has(o.id), b = $("button", { className: "pick", id: "p" + o.id, onclick: () => flip(o.id) }, $("img", { src: src(o.id), alt: o.name }), $("span", { textContent: `${k + 1}  ${bad ? "✗ not similar" : "✓ similar"}` }))
+      b.setAttribute("aria-pressed", bad); return b
+    })))))
+  if (focus) by("p" + focus).focus({ preventScroll: true })
+}
+addEventListener("keydown", e => {
+  if (!now && e.key.toLowerCase() !== "z" || e.metaKey || e.ctrlKey || e.altKey || e.repeat || busy) return
+  const k = e.key.toLowerCase(), o = now && now.others[+k - 1]
+  if (k === "enter") { const b = e.target.closest("button"); if (b && !b.matches(".pick, .go")) return; e.preventDefault(); save() }
+  else if (k === "s") skip()
+  else if (k === "z") back()
+  else if (o) flip(o.id)
+})
+get("/state").then(s => { state = s; return show(waiting()[0]) }).catch(() => { by("err").textContent = "The pictures did not load. Check that the marking program is running, then reload the page." })
+</script>
+</body>
+</html>
