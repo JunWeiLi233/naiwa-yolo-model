@@ -1,22 +1,23 @@
 # 奶蛙 (naiwa) picture models
 
-Four models for pictures of the meme character 奶蛙. The first finds 奶蛙 in a picture. The other three build on it: one recommends similar pictures, one makes tags, one sorts pictures into collections with a title.
+Five models for pictures of the meme character 奶蛙. The first finds 奶蛙 in a picture. Three build on it: one recommends similar pictures, one makes tags, one sorts pictures into collections with a title. The fifth removes watermarks and enlarges pictures for download.
 
-| | 1. Detector | 2. Similar pictures (相似图片) | 3. Tags (标签) | 4. Collections (分类合集) |
-|---|---|---|---|---|
-| **Question it answers** | Is 奶蛙 in this picture, and where? | Which other 奶蛙 pictures are like this one? | Which tags fit this picture? | Which titled collection does it belong to? |
-| **Kind of model** | YOLO11m | DINOv2-small, plus the detector | SigLIP 2, plus the detector | SigLIP 2, plus the detector |
-| **File** | `model/naiwa.pt` | `model/similar.pt` | `model/tags.pt` | `model/collections.pt` |
-| **Use it to** | Accept or refuse uploads | Show "similar pictures" next to a picture | Fill in tags, brands and series for the website | Make 分类合集 such as 二创艺术 out of a folder |
-| **On pictures it has not seen** | F1 0.965 for "does it contain 奶蛙?", 0.942 for finding each one | 2.9 of the first 5 suggestions right, judged by eye | 91% of the tags it gives are right; it finds about half of the tags that fit | F1 0.933 for putting a picture in a collection that fits |
-| **Everything about it** | **[Guide 1: detector](docs/detector.md)** | **[Guide 2: similar pictures](docs/similar.md)** | **[Guide 3: tags](docs/tags.md)** | **[Guide 4: collections](docs/collections.md)** |
+| | 1. Detector | 2. Similar pictures (相似图片) | 3. Tags (标签) | 4. Collections (分类合集) | 5. Restore (去水印高清) |
+|---|---|---|---|---|---|
+| **Question it answers** | Is 奶蛙 in this picture, and where? | Which other 奶蛙 pictures are like this one? | Which tags fit this picture? | Which titled collection does it belong to? | How do I get a clean, large copy to download? |
+| **Kind of model** | YOLO11m | DINOv2-small, plus the detector | SigLIP 2, plus the detector | SigLIP 2, plus the detector | U-Net, plus Real-ESRGAN trained further |
+| **File** | `model/naiwa.pt` | `model/similar.pt` | `model/tags.pt` | `model/collections.pt` | `model/restore.pt` (+ `detail.pt`, not in the repository) |
+| **Use it to** | Accept or refuse uploads | Show "similar pictures" next to a picture | Fill in tags, brands and series for the website | Make 分类合集 such as 二创艺术 out of a folder | Offer a sharp download without watermark |
+| **On pictures it has not seen** | F1 0.965 for "does it contain 奶蛙?", 0.942 for finding each one | 2.9 of the first 5 suggestions right, judged by eye | 91% of the tags it gives are right; it finds about half of the tags that fit | F1 0.933 for putting a picture in a collection that fits | Readable watermarks: 50 of 99 pictures before, none after. Enlarging: 31.4 dB, against 29.1 for Real-ESRGAN |
+| **Everything about it** | **[Guide 1: detector](docs/detector.md)** | **[Guide 2: similar pictures](docs/similar.md)** | **[Guide 3: tags](docs/tags.md)** | **[Guide 4: collections](docs/collections.md)** | **[Guide 5: restore](docs/restore.md)** |
 
-You can use the detector alone. For a picture gallery, use all four:
+You can use the detector alone. For a picture gallery, use all five:
 
 ```text
 upload  →  1. detector  →  accepted pictures  →  2. similar pictures  →  "相似图片" list
                                              →  3. tags              →  #艺术 #大笑 ...
                                              →  4. collections       →  二创艺术, 7 项
+                                             →  5. restore           →  clean, large download
                  ↓
           not sure: a person decides
 ```
@@ -73,13 +74,22 @@ python scripts/collect.py sort accepted collections.json --page collections.html
 
 More in [guide 4](docs/collections.md): the titles, sending them to the website, results and training.
 
+**5. Restore:** remove the watermark and enlarge up to 2048 pixels. Show it your collection once, and it takes real detail from larger copies of the same picture. For the most natural look, add the [detail file](docs/restore.md#the-detail-model).
+
+```bash
+python scripts/restore_library.py index accepted        # optional: look for larger copies here
+python scripts/restore.py accepted downloads            # clean, large copies of a folder, or of one picture
+```
+
+More in [guide 5](docs/restore.md): what it can get wrong, Python use, results and training.
+
 ## What is in the repository
 
 | Folder | Contents |
 |---|---|
-| `docs/` | The four guides |
-| `model/` | The four models, the detector's limits (`gallery.json`) and its full test output |
-| `scripts/` | Detector: `gallery_check.py`, `train.py`, `evaluate.py`. Similar pictures: `similar.py`, `mark_similar.py`, `train_similar.py`. Tags: `tag.py`, `train_tags.py`. Collections: `collect.py`, `train_collections.py`. The rest build training pictures, or combine and score detector versions |
+| `docs/` | The five guides |
+| `model/` | The five models, the detector's limits (`gallery.json`) and its full test output |
+| `scripts/` | Detector: `gallery_check.py`, `train.py`, `evaluate.py`. Similar pictures: `similar.py`, `mark_similar.py`, `train_similar.py`. Tags: `tag.py`, `train_tags.py`. Collections: `collect.py`, `train_collections.py`. Restore: `restore.py`, `restore_data.py`, `restore_nets.py`, `restore_sd.py`, `restore_library.py`, `restore_text.py`, `read_text.swift`, `train_restore.py`. The rest build training pictures, or combine and score detector versions |
 | `data/` | Source pictures (PDF), the theme tags for the second model, the tags and names for the third, and the collection labels and titles for the fourth |
 
 The training pictures are not included.
@@ -98,4 +108,5 @@ Contributions are welcome under the [MIT License](LICENSE):
 - **The model weights.** `model/naiwa.pt` is fine-tuned from [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics), and the scripts use the Ultralytics library. Both are under AGPL-3.0, which has its own conditions, including for use on a website. Read the [Ultralytics license terms](https://www.ultralytics.com/license) before using the model in a product.
 - **The similar-picture model.** `model/similar.pt` contains DINOv2-small, which is under Apache-2.0, and it needs the detector above to run.
 - **The tag and collection models.** `model/tags.pt` and `model/collections.pt` contain tuned parts of SigLIP 2, which is under Apache-2.0, and they need the detector above to run.
+- **The restore model.** Its enlarging part is fine-tuned from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) x4plus, which is under the BSD 3-Clause license: see [`model/restore_LICENSE.txt`](model/restore_LICENSE.txt). The optional `model/detail.pt` is made from Stable Diffusion 2.1 (CreativeML OpenRAIL++-M, which forbids some uses) and OSEDiff (Apache-2.0).
 - **The pictures and characters.** 奶蛙, 奶龙 and the pictures in `data/` belong to their owners.

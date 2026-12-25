@@ -8,3 +8,4 @@ __pycache__/
 /yolo*.pt
 review/
 accepted/
+model/detail.pt
