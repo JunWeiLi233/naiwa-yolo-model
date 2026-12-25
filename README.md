@@ -3,6 +3,7 @@
 A YOLO model that finds the meme character 奶蛙 in pictures. It tells 奶蛙 apart from 奶龙, animals and other lookalikes, and it says "not sure" when a person should decide.
 
 - [Start the model](#start-the-model)
+- [Recommend similar pictures (相似图片)](#recommend-similar-pictures-相似图片)
 - [Train it](#train-it)
 - [Results](#results)
 - [Contributing and license](#contributing-and-license)
@@ -79,6 +80,35 @@ YOLO("model/naiwa.pt").predict("upload.jpg", conf=0.58, save=True)
 
 iPhone HEIC photos cannot be opened yet and always become `unsure`. Convert them to JPG first.
 
+## Recommend similar pictures (相似图片)
+
+A second model, `model/similar.pt`, finds the pictures most like a given one: same pose, expression, outfit, props or scene. Every picture shows 奶蛙, so being 奶蛙 does not count as similar.
+
+```bash
+python scripts/similar.py index accepted                # the folder from the export step, or any folder
+python scripts/similar.py find path/to/picture.jpg      # the 8 most similar pictures
+python scripts/similar.py export similar.json           # the same for every picture in the index
+```
+
+Run `index` again whenever the folder changes: only new pictures are computed, and removed ones leave the index. `similar.json` maps each picture to its list, best first, so a website can show it without running the model:
+
+```json
+{"laugh.jpg": [{"name": "laugh_with_hat.jpg", "score": 0.61}]}
+```
+
+From Python, in the `scripts` folder:
+
+```python
+from similar import Similar
+
+s = Similar()                                # load once, then reuse
+s.add("upload.jpg")                          # after the picture is accepted
+s.recommend("upload.jpg", n=8)               # [{"name": ..., "score": ...}, ...]
+s.remove("upload.jpg")
+```
+
+Copies of the picture itself (re-uploads, screenshots, crops) are left out of its list, but heavily changed copies can still appear. The score only orders the results; it is not a percentage. The model does not check for 奶蛙, so index only accepted pictures.
+
 ## Train it
 
 The training pictures are not in this repository, so you need your own labelled pictures.
@@ -146,9 +176,18 @@ Put its path in `weights` in `model/gallery.json`, relative to the repository fo
 
 It is a YOLO11m, trained in several rounds on real pictures plus generated scenes: crowds, overlaps, 奶蛙 next to 奶龙, and upload-like screenshots, crops and heavy compression. The weights of the last three finished rounds were averaged (`scripts/average_weights.py`) and the batch-norm statistics recomputed (`scripts/recalibrate.py`). The other scripts built those datasets, and each explains itself in its first lines. Some also need `pip install transformers`.
 
+### Train the similar-picture model
+
+```bash
+pip install transformers
+python scripts/train_similar.py my_dataset my_tags.json model/similar.pt
+```
+
+It needs theme tags for the pictures, such as `{"a.jpg": ["laugh", "suit"]}`; the ones used here are in [`data/similar_tags.json`](data/similar_tags.json). It also needs a `meta.json` in the dataset; the first lines of the script describe it. The model is [DINOv2-small](https://github.com/facebookresearch/dinov2), unchanged, plus one layer trained on those tags. It looks at the whole picture and at the part the detector finds. Run `index` again after training.
+
 ## Results
 
-Scored once on pictures the model never trained on. A box counts as correct when it overlaps the true box by at least half (IoU 0.5).
+Scored on pictures the model never trained on. A box counts as correct when it overlaps the true box by at least half (IoU 0.5).
 
 **Finding each 奶蛙** (confidence 0.58)
 
@@ -169,6 +208,16 @@ In the hard scenes, 0 of 425 奶龙 were called 奶蛙. These scenes are generat
 
 The remaining wrong accepts are confident mistakes, such as a pug, a duckling, a canary and a rubber duck. Look through the accepted pictures before publishing them. The full output is in [`model/test_results.txt`](model/test_results.txt).
 
+**Similar pictures** (135 test pictures, results picked from 219 pictures never used in training)
+
+| | Ranking quality (nDCG@10) | Clearly related among the first 8 |
+|---|---|---|
+| Features of the detector itself | 0.171 | 11% |
+| DINOv2 as downloaded | 0.349 | 22% |
+| **This model** | **0.508** | **33%** |
+
+"Clearly related" means sharing a good part of the theme tags. The tags were given by one judge, so this measures agreement with that judge and not what visitors click. The pool is small and many themes have only a few pictures, so a larger gallery should give better lists.
+
 ## Contributing and license
 
 Contributions are welcome under the [MIT License](LICENSE):
@@ -181,4 +230,5 @@ Contributions are welcome under the [MIT License](LICENSE):
 **What MIT does not cover**
 
 - **The model weights.** `model/naiwa.pt` is fine-tuned from [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics), and the scripts use the Ultralytics library. Both are under AGPL-3.0, which has its own conditions, including for use on a website. Read the [Ultralytics license terms](https://www.ultralytics.com/license) before using the model in a product.
+- **The similar-picture model.** `model/similar.pt` contains DINOv2-small, which is under Apache-2.0, and it needs the detector above to run.
 - **The pictures and characters.** 奶蛙, 奶龙 and the pictures in `data/` belong to their owners.
