@@ -6,7 +6,13 @@
 
 **For the best results, [show it your collection first](#use-real-detail-from-your-collection).** 奶蛙 memes reuse the same pictures. When your collection has a larger copy, the real fingers, eyes and folds are taken from it instead of being invented.
 
-A second file, `model/detail.pt`, makes the result look like a soft 3D picture instead of an over-sharpened one. It is 1.9 GB, too large for GitHub, so it is **not in the repository**. Without it the script still works, says so, and leaves that step out. To get it, copy it from someone who has it, or [make it yourself](#the-detail-model).
+A second file, `model/detail.pt`, makes the result look like a soft 3D picture instead of an over-sharpened one. It is 1.9 GB, too large for the repository itself, so it is a [separate download](https://github.com/JunWeiLi233/naiwa-yolo-model/releases/tag/restore-detail-v1). Get it once:
+
+```bash
+python scripts/restore.py get-detail
+```
+
+Without it the script still works, says so, and leaves that step out. Its license forbids some uses: see [`model/detail_LICENSE.txt`](../model/detail_LICENSE.txt). You can also [make it yourself](#the-detail-model).
 
 [Use it](#use-it) · [Use it from Python](#use-it-from-python) · [Good to know](#good-to-know) · [Results](#results) · [Train your own](#train-your-own) · [How the model works](#how-the-model-works)
 
@@ -141,7 +147,9 @@ The eraser had a third round of 3,000 steps, with plain white captions added to 
 
 ### The detail model
 
-This needs about 16 GB of memory. Get these two, and read their licenses:
+You only need this to train your own. The finished file is a [download](https://github.com/JunWeiLi233/naiwa-yolo-model/releases/tag/restore-detail-v1).
+
+Training needs about 16 GB of memory. Get these two, and read their licenses:
 
 - [Stable Diffusion 2.1 base](https://huggingface.co/sd2-community/stable-diffusion-2-1-base) (about 2.6 GB): the folders `unet`, `vae`, `text_encoder` and `tokenizer`, with the `fp16.safetensors` files. License: CreativeML OpenRAIL++-M, which forbids some uses.
 - [`osediff.pkl`](https://github.com/cswry/OSEDiff) from OSEDiff (20 MB). License: Apache-2.0.

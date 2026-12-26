@@ -6,7 +6,7 @@ Six models for pictures of the meme character 奶蛙. The first finds 奶蛙 in 
 |---|---|---|---|---|---|---|
 | **Question it answers** | Is 奶蛙 in this picture, and where? | Which other 奶蛙 pictures are like this one? | Which tags fit this picture? | Which titled collection does it belong to? | How do I get a clean, large copy to download? | Which picture fits what somebody typed? |
 | **Kind of model** | YOLO11m | DINOv2-small, plus the detector | SigLIP 2, plus the detector | SigLIP 2, plus the detector | U-Net, plus Real-ESRGAN trained further | SciBERT, taught Chinese |
-| **File** | `model/naiwa.pt` | `model/similar.pt` | `model/tags.pt` | `model/collections.pt` | `model/restore.pt` (+ `detail.pt`, not in the repository) | `model/search.pt` |
+| **File** | `model/naiwa.pt` | `model/similar.pt` | `model/tags.pt` | `model/collections.pt` | `model/restore.pt` (+ `detail.pt`, a [separate download](https://github.com/JunWeiLi233/naiwa-yolo-model/releases/tag/restore-detail-v1)) | `model/search.pt` |
 | **Use it to** | Accept or refuse uploads | Show "similar pictures" next to a picture | Fill in tags, brands and series for the website | Make 分类合集 such as 二创艺术 out of a folder | Offer a sharp download without watermark | Find pictures by a word, a feeling or a description |
 | **On pictures it has not seen** | F1 0.965 for "does it contain 奶蛙?", 0.942 for finding each one | 2.9 of the first 5 suggestions right, judged by eye | 91% of the tags it gives are right; it finds about half of the tags that fit | F1 0.933 for putting a picture in a collection that fits | Readable watermarks: 50 of 99 pictures before, none after. Enlarging: 31.4 dB, against 29.1 for Real-ESRGAN | The first result fits 86% of the searches, one of the first 5 fits 97% |
 | **Everything about it** | **[Guide 1: detector](docs/detector.md)** | **[Guide 2: similar pictures](docs/similar.md)** | **[Guide 3: tags](docs/tags.md)** | **[Guide 4: collections](docs/collections.md)** | **[Guide 5: restore](docs/restore.md)** | **[Guide 6: search](docs/search.md)** |
@@ -75,9 +75,10 @@ python scripts/collect.py sort accepted collections.json --page collections.html
 
 More in [guide 4](docs/collections.md): the titles, sending them to the website, results and training.
 
-**5. Restore:** remove the watermark and enlarge up to 2048 pixels. Show it your collection once, and it takes real detail from larger copies of the same picture. For the most natural look, add the [detail file](docs/restore.md#the-detail-model).
+**5. Restore:** remove the watermark and enlarge up to 2048 pixels. Show it your collection once, and it takes real detail from larger copies of the same picture. For the most natural look, get the detail file first (1.9 GB, once).
 
 ```bash
+python scripts/restore.py get-detail                    # optional: the detail file
 python scripts/restore_library.py index accepted        # optional: look for larger copies here
 python scripts/restore.py accepted downloads            # clean, large copies of a folder, or of one picture
 ```
@@ -120,6 +121,6 @@ Contributions are welcome under the [MIT License](LICENSE):
 - **The model weights.** `model/naiwa.pt` is fine-tuned from [Ultralytics YOLO11](https://github.com/ultralytics/ultralytics), and the scripts use the Ultralytics library. Both are under AGPL-3.0, which has its own conditions, including for use on a website. Read the [Ultralytics license terms](https://www.ultralytics.com/license) before using the model in a product.
 - **The similar-picture model.** `model/similar.pt` contains DINOv2-small, which is under Apache-2.0, and it needs the detector above to run.
 - **The tag and collection models.** `model/tags.pt` and `model/collections.pt` contain tuned parts of SigLIP 2, which is under Apache-2.0, and they need the detector above to run.
-- **The restore model.** Its enlarging part is fine-tuned from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) x4plus, which is under the BSD 3-Clause license: see [`model/restore_LICENSE.txt`](model/restore_LICENSE.txt). The optional `model/detail.pt` is made from Stable Diffusion 2.1 (CreativeML OpenRAIL++-M, which forbids some uses) and OSEDiff (Apache-2.0).
+- **The restore model.** Its enlarging part is fine-tuned from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) x4plus, which is under the BSD 3-Clause license: see [`model/restore_LICENSE.txt`](model/restore_LICENSE.txt). The optional `model/detail.pt` is made from Stable Diffusion 2.1 (CreativeML OpenRAIL++-M, which forbids some uses) and OSEDiff (Apache-2.0): see [`model/detail_LICENSE.txt`](model/detail_LICENSE.txt).
 - **The search model.** `model/search.pt` is made from [SciBERT](https://github.com/allenai/scibert), which is under Apache-2.0, and learned Chinese from SigLIP 2, also under Apache-2.0.
 - **The pictures and characters.** 奶蛙, 奶龙 and the pictures in `data/` belong to their owners.

@@ -1,6 +1,7 @@
 """Remove the watermark from a 奶蛙 picture and make it large and sharp, ready to download.
 
 usage: restore.py PICTURE_OR_FOLDER OUT [--size 2048] [--erase-only] [--marks] [--detail 0.5] [--keep-text]
+       restore.py get-detail                                     download the detail model (1.9 GB) from GitHub into model/detail.pt
        restore.py pack ERASE.pt UPSCALE.pt model/restore.pt      join the two trained parts into one file
 
 --size        longest side of the result: pictures are enlarged up to 8 times (4 without model/detail.pt), and never beyond this
@@ -9,7 +10,7 @@ usage: restore.py PICTURE_OR_FOLDER OUT [--size 2048] [--erase-only] [--marks] [
 --keep-text   do not draw blurry captions again with clean letters
 --marks       also save NAME_marks.png, with everything that was treated as watermark in red
 """
-import argparse, sys
+import argparse, hashlib, sys, urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,8 @@ from restore_text import redraw
 
 MODEL = Path(__file__).parent.parent / "model" / "restore.pt"
 DETAIL = MODEL.with_name("detail.pt")
+DETAIL_URL = "https://github.com/JunWeiLi233/naiwa-yolo-model/releases/download/restore-detail-v1/detail.pt"
+DETAIL_SHA = "d689e517ec0b922c0238b78b8fdf588e008c3d491c726e06d4b482b510698110"
 KINDS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 
 
@@ -129,7 +132,24 @@ def pack(erase, upscale, out):
     torch.save({"erase": half(erase), "upscale": half(upscale)}, out)
 
 
+def get_detail(to=DETAIL, url=DETAIL_URL, sha=DETAIL_SHA):
+    """Downloads the detail model. It gets its final name only when it is complete and right."""
+    if to.exists(): print(f"{to} is already there"); return
+    part, seen, done, shown = to.with_name(to.name + ".part"), hashlib.sha256(), 0, -1
+    try:
+        with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:
+            total = int(r.headers.get("Content-Length") or 0)
+            while block := r.read(1 << 20):
+                f.write(block); seen.update(block); done += len(block)
+                if total and done * 20 // total > shown: shown = done * 20 // total; print(f"{done / 1e9:.2f} of {total / 1e9:.2f} GB", flush=True)
+        if seen.hexdigest() != sha: sys.exit("the download is damaged or incomplete, please try again")
+        part.replace(to); print(f"saved {to}")
+    except OSError as e: sys.exit(f"download failed: {e}")
+    finally: part.unlink(missing_ok=True)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["get-detail"]: get_detail(); sys.exit()
     if sys.argv[1:2] == ["pack"]: pack(*sys.argv[2:5]); sys.exit()
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("source", type=Path); a.add_argument("out", type=Path); a.add_argument("--size", type=int, default=2048)
@@ -138,7 +158,7 @@ if __name__ == "__main__":
     a.out.mkdir(parents=True, exist_ok=True)
     if a.out.resolve() == (a.source if a.source.is_dir() else a.source.parent).resolve(): sys.exit("OUT must be another folder, so that your originals are not overwritten")
     run = Restore(a.model)
-    if not run.detail and not a.erase_only: print("model/detail.pt is missing: enlarging without the detail step, see docs/restore.md")
+    if not run.detail and not a.erase_only: print("model/detail.pt is missing: enlarging without the detail step. To get it (1.9 GB): python scripts/restore.py get-detail")
     stems = [f.stem for f in files]
     for f in files:
         try: im, marks = run(f, a.size, not a.erase_only, True, a.detail, not a.keep_text)
