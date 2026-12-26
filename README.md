@@ -1,23 +1,24 @@
 # 奶蛙 (naiwa) picture models
 
-Five models for pictures of the meme character 奶蛙. The first finds 奶蛙 in a picture. Three build on it: one recommends similar pictures, one makes tags, one sorts pictures into collections with a title. The fifth removes watermarks and enlarges pictures for download.
+Six models for pictures of the meme character 奶蛙. The first finds 奶蛙 in a picture. Three build on it: one recommends similar pictures, one makes tags, one sorts pictures into collections with a title. The fifth removes watermarks and enlarges pictures for download. The sixth finds pictures for what a visitor types in the search bar.
 
-| | 1. Detector | 2. Similar pictures (相似图片) | 3. Tags (标签) | 4. Collections (分类合集) | 5. Restore (去水印高清) |
-|---|---|---|---|---|---|
-| **Question it answers** | Is 奶蛙 in this picture, and where? | Which other 奶蛙 pictures are like this one? | Which tags fit this picture? | Which titled collection does it belong to? | How do I get a clean, large copy to download? |
-| **Kind of model** | YOLO11m | DINOv2-small, plus the detector | SigLIP 2, plus the detector | SigLIP 2, plus the detector | U-Net, plus Real-ESRGAN trained further |
-| **File** | `model/naiwa.pt` | `model/similar.pt` | `model/tags.pt` | `model/collections.pt` | `model/restore.pt` (+ `detail.pt`, not in the repository) |
-| **Use it to** | Accept or refuse uploads | Show "similar pictures" next to a picture | Fill in tags, brands and series for the website | Make 分类合集 such as 二创艺术 out of a folder | Offer a sharp download without watermark |
-| **On pictures it has not seen** | F1 0.965 for "does it contain 奶蛙?", 0.942 for finding each one | 2.9 of the first 5 suggestions right, judged by eye | 91% of the tags it gives are right; it finds about half of the tags that fit | F1 0.933 for putting a picture in a collection that fits | Readable watermarks: 50 of 99 pictures before, none after. Enlarging: 31.4 dB, against 29.1 for Real-ESRGAN |
-| **Everything about it** | **[Guide 1: detector](docs/detector.md)** | **[Guide 2: similar pictures](docs/similar.md)** | **[Guide 3: tags](docs/tags.md)** | **[Guide 4: collections](docs/collections.md)** | **[Guide 5: restore](docs/restore.md)** |
+| | 1. Detector | 2. Similar pictures (相似图片) | 3. Tags (标签) | 4. Collections (分类合集) | 5. Restore (去水印高清) | 6. Search (搜索) |
+|---|---|---|---|---|---|---|
+| **Question it answers** | Is 奶蛙 in this picture, and where? | Which other 奶蛙 pictures are like this one? | Which tags fit this picture? | Which titled collection does it belong to? | How do I get a clean, large copy to download? | Which picture fits what somebody typed? |
+| **Kind of model** | YOLO11m | DINOv2-small, plus the detector | SigLIP 2, plus the detector | SigLIP 2, plus the detector | U-Net, plus Real-ESRGAN trained further | SciBERT, taught Chinese |
+| **File** | `model/naiwa.pt` | `model/similar.pt` | `model/tags.pt` | `model/collections.pt` | `model/restore.pt` (+ `detail.pt`, not in the repository) | `model/search.pt` |
+| **Use it to** | Accept or refuse uploads | Show "similar pictures" next to a picture | Fill in tags, brands and series for the website | Make 分类合集 such as 二创艺术 out of a folder | Offer a sharp download without watermark | Find pictures by a word, a feeling or a description |
+| **On pictures it has not seen** | F1 0.965 for "does it contain 奶蛙?", 0.942 for finding each one | 2.9 of the first 5 suggestions right, judged by eye | 91% of the tags it gives are right; it finds about half of the tags that fit | F1 0.933 for putting a picture in a collection that fits | Readable watermarks: 50 of 99 pictures before, none after. Enlarging: 31.4 dB, against 29.1 for Real-ESRGAN | The first result fits 86% of the searches, one of the first 5 fits 97% |
+| **Everything about it** | **[Guide 1: detector](docs/detector.md)** | **[Guide 2: similar pictures](docs/similar.md)** | **[Guide 3: tags](docs/tags.md)** | **[Guide 4: collections](docs/collections.md)** | **[Guide 5: restore](docs/restore.md)** | **[Guide 6: search](docs/search.md)** |
 
-You can use the detector alone. For a picture gallery, use all five:
+You can use the detector alone. For a picture gallery, use all six:
 
 ```text
 upload  →  1. detector  →  accepted pictures  →  2. similar pictures  →  "相似图片" list
                                              →  3. tags              →  #艺术 #大笑 ...
                                              →  4. collections       →  二创艺术, 7 项
                                              →  5. restore           →  clean, large download
+                                             →  6. search            →  "不想上班" finds the right pictures
                  ↓
           not sure: a person decides
 ```
@@ -83,14 +84,23 @@ python scripts/restore.py accepted downloads            # clean, large copies of
 
 More in [guide 5](docs/restore.md): what it can get wrong, Python use, results and training.
 
+**6. Search:** needs `pip install transformers`. Every picture needs a [paragraph and a list of what it shows](docs/search.md#new-pictures-need-a-paragraph-and-a-list).
+
+```bash
+python scripts/search.py index data/search_paragraphs.json data/search_shows.json
+python scripts/search.py find 不想上班                   # up to 8 pictures that fit, each with its paragraph
+```
+
+More in [guide 6](docs/search.md): the search page, use on a website, results and training.
+
 ## What is in the repository
 
 | Folder | Contents |
 |---|---|
-| `docs/` | The five guides |
-| `model/` | The five models, the detector's limits (`gallery.json`) and its full test output |
-| `scripts/` | Detector: `gallery_check.py`, `train.py`, `evaluate.py`. Similar pictures: `similar.py`, `mark_similar.py`, `train_similar.py`. Tags: `tag.py`, `train_tags.py`. Collections: `collect.py`, `train_collections.py`. Restore: `restore.py`, `restore_data.py`, `restore_nets.py`, `restore_sd.py`, `restore_library.py`, `restore_text.py`, `read_text.swift`, `train_restore.py`. The rest build training pictures, or combine and score detector versions |
-| `data/` | Source pictures (PDF), the theme tags for the second model, the tags and names for the third, and the collection labels and titles for the fourth |
+| `docs/` | The six guides |
+| `model/` | The six models, the detector's limits (`gallery.json`) and its full test output |
+| `scripts/` | Detector: `gallery_check.py`, `train.py`, `evaluate.py`. Similar pictures: `similar.py`, `mark_similar.py`, `train_similar.py`. Tags: `tag.py`, `train_tags.py`. Collections: `collect.py`, `train_collections.py`. Restore: `restore.py`, `restore_data.py`, `restore_nets.py`, `restore_sd.py`, `restore_library.py`, `restore_text.py`, `read_text.swift`, `train_restore.py`. Search: `search.py`, `train_search.py`. The rest build training pictures, or combine and score detector versions |
+| `data/` | Source pictures (PDF), the theme tags for the second model, the tags and names for the third, the collection labels and titles for the fourth, and the paragraphs, lists, searches and words for the sixth |
 
 The training pictures are not included.
 
@@ -109,4 +119,5 @@ Contributions are welcome under the [MIT License](LICENSE):
 - **The similar-picture model.** `model/similar.pt` contains DINOv2-small, which is under Apache-2.0, and it needs the detector above to run.
 - **The tag and collection models.** `model/tags.pt` and `model/collections.pt` contain tuned parts of SigLIP 2, which is under Apache-2.0, and they need the detector above to run.
 - **The restore model.** Its enlarging part is fine-tuned from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) x4plus, which is under the BSD 3-Clause license: see [`model/restore_LICENSE.txt`](model/restore_LICENSE.txt). The optional `model/detail.pt` is made from Stable Diffusion 2.1 (CreativeML OpenRAIL++-M, which forbids some uses) and OSEDiff (Apache-2.0).
+- **The search model.** `model/search.pt` is made from [SciBERT](https://github.com/allenai/scibert), which is under Apache-2.0, and learned Chinese from SigLIP 2, also under Apache-2.0.
 - **The pictures and characters.** 奶蛙, 奶龙 and the pictures in `data/` belong to their owners.

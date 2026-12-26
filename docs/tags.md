@@ -1,6 +1,6 @@
 # Guide 3: make tags (标签)
 
-[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · **Guide 3: tags** · [Guide 4: collections](collections.md) · [Guide 5: restore](restore.md)
+[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · **Guide 3: tags** · [Guide 4: collections](collections.md) · [Guide 5: restore](restore.md) · [Guide 6: search](search.md)
 
 `model/tags.pt` gives a 奶蛙 picture tags for the [naiwa-archive](https://github.com/wenxianglai/naiwa-archive) website, such as `#艺术 #睡莲禅意与向日葵`. It leaves out tags it is not sure about and lists them for a person. It uses the detector to find 奶蛙 first.
 

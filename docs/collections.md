@@ -1,6 +1,6 @@
 # Guide 4: sort pictures into collections (分类合集)
 
-[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md) · **Guide 4: collections** · [Guide 5: restore](restore.md)
+[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md) · **Guide 4: collections** · [Guide 5: restore](restore.md) · [Guide 6: search](search.md)
 
 `model/collections.pt` puts each 奶蛙 picture into one collection with a title, such as 二创艺术. Give it a folder and it makes the 分类合集 for the [naiwa-archive](https://github.com/wenxianglai/naiwa-archive) website: title, number of pictures and three covers. It uses the detector to find 奶蛙 first.
 

@@ -1,6 +1,6 @@
 # Guide 2: recommend similar pictures (相似图片)
 
-[Front page](../README.md) · [Guide 1: detector](detector.md) · **Guide 2: similar pictures** · [Guide 3: tags](tags.md) · [Guide 4: collections](collections.md) · [Guide 5: restore](restore.md)
+[Front page](../README.md) · [Guide 1: detector](detector.md) · **Guide 2: similar pictures** · [Guide 3: tags](tags.md) · [Guide 4: collections](collections.md) · [Guide 5: restore](restore.md) · [Guide 6: search](search.md)
 
 `model/similar.pt` finds the pictures most like a given one: same pose, expression, outfit, props or scene. Every picture shows 奶蛙, so being 奶蛙 does not count as similar. It uses the detector to find 奶蛙 in the picture first, so it needs both model files. Both are in this repository.
 
