@@ -1,6 +1,6 @@
 # Guide 5: clean and enlarge pictures for download (去水印与高清放大)
 
-[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md) · [Guide 4: collections](collections.md) · **Guide 5: restore** · [Guide 6: search](search.md)
+[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md) · [Guide 4: collections](collections.md) · **Guide 5: restore** · [Guide 6: search](search.md) · [Guide 7: transform](transform.md)
 
 `model/restore.pt` removes the watermark from a 奶蛙 picture and makes the picture larger and sharp, up to 2048 pixels. Captions that belong to the meme, such as 切换战斗模式😡, stay, and blurry ones are drawn again with clean letters.
 

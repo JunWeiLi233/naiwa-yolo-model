@@ -1,6 +1,6 @@
 # Guide 6: the search bar (搜索)
 
-[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md) · [Guide 4: collections](collections.md) · [Guide 5: restore](restore.md) · **Guide 6: search**
+[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md) · [Guide 4: collections](collections.md) · [Guide 5: restore](restore.md) · **Guide 6: search** · [Guide 7: transform](transform.md)
 
 `model/search.pt` reads what a visitor types, finds the paragraph that fits best, and so leads to the right 奶蛙 picture. It understands single words (哭), feelings and slang (不想上班), whole descriptions, English, traditional characters and common emoji. It is SciBERT, trained further on Chinese and on our pictures.
 
