@@ -4,7 +4,7 @@
 
 `model/search.pt` reads what a visitor types, finds the paragraph that fits best, and so leads to the right 奶蛙 picture. It understands single words (哭), feelings and slang (不想上班), whole descriptions, English, traditional characters and common emoji. It is SciBERT, trained further on Chinese and on our pictures.
 
-[Use it](#use-it) · [Put it on the website](#put-it-on-the-website) · [New pictures need a paragraph and a list](#new-pictures-need-a-paragraph-and-a-list) · [Results](#results) · [Train your own](#train-your-own) · [How the model works](#how-the-model-works)
+[Use it](#use-it) · [Put it on the website](#put-it-on-the-website) · [Predict what somebody is typing](#predict-what-somebody-is-typing) · [New pictures need a paragraph and a list](#new-pictures-need-a-paragraph-and-a-list) · [Results](#results) · [Train your own](#train-your-own) · [How the model works](#how-the-model-works)
 
 Install the project first, as shown on the [front page](../README.md#install), and then:
 
@@ -58,9 +58,50 @@ Or ask a running `search.py serve` for `GET /search?q=不想上班&n=8` (`n` up 
 - **Order:** the best picture comes first. The score only orders the results; it is not a percentage.
 - **Strict:** only pictures that really show what was typed are found. That is decided by the list `"shows"` of each picture, not by its paragraph: a calm self-portrait whose paragraph says 适合心累时发 is not found with 好累.
 - **How strongly it is said does not count:** 好累, 累死了 and 累成狗 all look for 累. `FEELING` in `scripts/search.py` has the words this works for, and `SAYING` other ways to say something, such as 笑不活了 for 笑死. Add what visitors type.
+- **奶蛙 itself does not count:** every picture shows it, so 奶蛙睡觉 and 睡觉的图片 look for 睡觉, and 奶蛙 alone finds everything.
 - **Nothing shows it:** a short search finds nothing. For 4 characters or more, a picture whose paragraph has all the words is accepted; longer descriptions find the closest in meaning. All 50 searches that have nothing to do with 奶蛙 were turned away.
 - **Numbers:** the website looks up pure numbers as picture IDs. Keep that, and send everything else here.
 - **Speed:** 30 to 50 ms per search on the processor of an Apple M5, with other programs running. The model file has 60 MB.
+
+## Predict what somebody is typing
+
+Like the list under Google's search bar, while the visitor is still typing:
+
+| Typed so far | Offered |
+|---|---|
+| 好 | 好饿, 好累, 好烦, 好困, … |
+| `hao`, `haol`, `hao'lei` | 好累 |
+| `hl` (first letters) | 好累, 狐狸, 火龙果, … |
+| 蒙 | 蒙娜丽莎, 蒙娜丽莎的微笑, 蒙克 |
+| `hap` | happy, happy birthday, happy new year |
+
+```python
+s.suggest("haol")       # [{"text": "好累", "sha256": [...]}, ...]
+```
+
+Or ask `GET /suggest?q=haol&n=8`. A pinyin keyboard shows the letters before the characters are chosen; send those too.
+
+- **Every prediction finds a picture.** `search.py index` tries 3,400 searches: the things listed in `"shows"`, the tags, and those in `data/search_typed.json`. What finds nothing is never offered.
+- **The likeliest comes first.** `model/suggest.pt` estimates from the meaning, the length and the number of pictures how popular a search is. Nobody's searches are stored. When you know what your visitors really type, put it in `data/search_typed.json`, from 5 for very often to 1 for rarely, and make the index again.
+- **Not everything is offered.** Words such as 内裤 can be searched but are not suggested: `UNASKED` in `scripts/search.py`.
+- **Pinyin** comes from `data/search_pinyin.json`. A new word with an unusual reading, such as 睡觉 (shui jiao), has to be added there.
+- **Speed:** about 5 ms, the website's API included.
+
+**How often is the right search offered?** An AI model wrote 1,483 searches that people would type. 500 were hidden while the model learned what is popular; 195 of those find a picture. For the 180 Chinese ones:
+
+| Typed so far | In the first 3, by the number of pictures | In the first 3, **this model** | In the list of 8, by the number of pictures | In the list of 8, **this model** |
+|---|---|---|---|---|
+| The first character | 59% | **62%** | 79% | **84%** |
+| Pinyin of the first character | 27% | **38%** | 54% | **72%** |
+| First letters of two characters | 42% | **54%** | 82% | **88%** |
+| All of the pinyin but the last letter | 99% | 99% | 100% | 100% |
+
+The other 305 hidden searches find nothing, because no picture shows them, so they are not offered. The hidden searches were among those that could be offered; only how popular they are was hidden. A search that nobody listed cannot be predicted.
+
+```bash
+python scripts/train_suggest.py data/search_paragraphs.json data/search_shows.json data/search_typed.json test.pt             # the scores above
+python scripts/train_suggest.py data/search_paragraphs.json data/search_shows.json data/search_typed.json model/suggest.pt --all
+```
 
 ## New pictures need a paragraph and a list
 

@@ -91,6 +91,8 @@ python scripts/search.py index data/search_paragraphs.json data/search_shows.jso
 python scripts/search.py find 不想上班                   # up to 8 pictures that fit, each with its paragraph
 ```
 
+It also predicts what somebody is typing, as Google does: 好, `haol` and `hl` all suggest 好累.
+
 More in [guide 6](docs/search.md): the search page, use on a website, results and training.
 
 ## What is in the repository
@@ -99,8 +101,8 @@ More in [guide 6](docs/search.md): the search page, use on a website, results an
 |---|---|
 | `docs/` | The six guides |
 | `model/` | The six models, the detector's limits (`gallery.json`) and its full test output |
-| `scripts/` | Detector: `gallery_check.py`, `train.py`, `evaluate.py`. Similar pictures: `similar.py`, `mark_similar.py`, `train_similar.py`. Tags: `tag.py`, `train_tags.py`. Collections: `collect.py`, `train_collections.py`. Restore: `restore.py`, `restore_data.py`, `restore_nets.py`, `restore_sd.py`, `restore_library.py`, `restore_text.py`, `read_text.swift`, `train_restore.py`. Search: `search.py`, `train_search.py`. The rest build training pictures, or combine and score detector versions |
-| `data/` | Source pictures (PDF), the theme tags for the second model, the tags and names for the third, the collection labels and titles for the fourth, and the paragraphs, lists, searches and words for the sixth |
+| `scripts/` | Detector: `gallery_check.py`, `train.py`, `evaluate.py`. Similar pictures: `similar.py`, `mark_similar.py`, `train_similar.py`. Tags: `tag.py`, `train_tags.py`. Collections: `collect.py`, `train_collections.py`. Restore: `restore.py`, `restore_data.py`, `restore_nets.py`, `restore_sd.py`, `restore_library.py`, `restore_text.py`, `read_text.swift`, `train_restore.py`. Search: `search.py`, `train_search.py`, `suggest.py`, `train_suggest.py`. The rest build training pictures, or combine and score detector versions |
+| `data/` | Source pictures (PDF), the theme tags for the second model, the tags and names for the third, the collection labels and titles for the fourth, and the paragraphs, lists, searches, words and pinyin for the sixth |
 
 The training pictures are not included.
 

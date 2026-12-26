@@ -3,28 +3,35 @@
 usage: search.py index PARAGRAPHS.json... [--pictures FOLDER]     reads the paragraphs that can be found; run it again after changes
                                                  with FOLDER, the results also have the SHA-256 of each picture file, by which naiwa-archive finds it
        search.py find WORDS... [-n 8]           the best pictures for these words, each with its paragraph
-       search.py serve [--port 8770] [--pictures FOLDER]     a page to try it, and GET /search?q=...&n=8 for a website
+       search.py serve [--port 8770] [--pictures FOLDER]     a page to try it, GET /search?q=...&n=8 and GET /suggest?q=...&n=8 for a website
 
 PARAGRAPHS  {"a.jpg": {"zh": "奶蛙在雨里撑着红伞……", "en": "...", "also": ["没带伞", "等人"], "tag": ["场景"], "series": "雨夜都市"}}. A paragraph finds much more than tags.
             "shows": what the picture really shows, one word or short phrase each. With it, a word finds only pictures that show it, and not every picture whose paragraph mentions it
             "also": other things people would type for this picture, most of all feelings and slang. They help to find it and are not shown
             Several files are put together, for example the paragraphs and the manifest.json of tag.py
 From a website: s = Searcher(); s.find("下雨天") returns [{"name", "score", "text", "part"}, ...], best first; "part" is the piece of the paragraph that fits best, "sha256" is there when known
+                     s.suggest("hao") returns what somebody is probably typing: [{"text": "好累", "sha256": [...]}, ...]; "sha256" are pictures that it finds
 Needs: pip install transformers
 """
 import argparse, hashlib, json, re, sys, unicodedata
 from pathlib import Path
 import numpy as np, torch, torch.nn.functional as F
+from suggest import Suggester
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL = ROOT / "model" / "search.pt"
 INDEX = ROOT / "review" / "search_index.pt"
+LIKELY = ROOT / "model" / "suggest.pt"      # how likely it is that somebody types a search, made by train_suggest.py
+TYPED = ROOT / "data" / "search_typed.json"
 WORD, WHOLE = 128, 256      # size of the vector of one word, and of a whole text
 LONG = 224                  # words and characters read of a paragraph
 LONGEST = 80                # the website cuts what is typed after this many characters
 MOST = 200                  # results that one request can ask for
 SAID, MEANT, NEAR = 15., 17., .7     # chosen on 50 searches judged by eye. SAID: the least likeness of a typed text and a paragraph that has all its words, when nobody listed what the picture shows
 # When no picture shows what was typed: MEANT is the least likeness to the paragraph, NEAR the least to one of the things the picture shows
+OFFERED = 8                 # the longest search in Chinese characters that is offered while somebody types
+UNASKED = re.compile("(?<!抱)胸|奶子|奶蛋|蛙奶|内裤|内衣|屁股|拉屎|坨屎|牛逼|sexy|butt|naked")      # can be searched, but is not offered to somebody who did not type it
+FOUND = 30                  # so many of its pictures are remembered for each of them
 SHORT = 5                   # with fewer characters (an English word counts as 2) nothing is guessed: such guesses were right only one time in three
 LONGER, SPREAD = 8, 1.5      # so many characters or English words describe one picture well enough: then the paragraph decides, and results have to be this close to the best
 EMOJI = {"😂": "笑死", "🤣": "笑死", "😄": "开心", "😀": "开心", "😆": "大笑", "😁": "咧嘴笑", "😊": "微笑", "🙂": "微笑", "😭": "大哭", "😢": "流泪", "😞": "难过", "😔": "难过", "😡": "生气", "😠": "生气", "🤬": "愤怒", "😱": "尖叫", "😨": "害怕",
@@ -41,6 +48,7 @@ OTHER = set("风车 秘书 热狗 单身狗 落汤鸡 炸鸡 吃炸鸡 摸鱼 �
 VERB = re.compile("^[打吃喝玩穿戴拿骑弹](?=..)")       # 打篮球 is answered by a picture with a 篮球, when there is no better one
 SAYING = {"笑不活了": "笑死", "笑发财了": "笑死", "疑问": "疑惑", "拜拜": "再见", "破大防了": "破防", "裂开了": "崩溃", "我裂开了": "崩溃"}      # other ways to say it; add those that visitors use
 SMALL = re.compile("^(?:我|好|太|真|很|超)+(?=..)|(?<=..)[了啊呀呢吧嘛哦啦]+$")      # 没钱了 is 没钱
+ABOUT = re.compile("的?(?:奶蛙|表情包?|动图|图片|照片|梗图|配图)的?")      # every picture here is one of these: 奶蛙睡觉 and 睡觉的图片 are 睡觉
 DOG = re.compile("(?<=[饿累困冷热烦气忙穷冻])成狗")
 
 
@@ -103,6 +111,16 @@ class Letters:
         g = pieces(q); w = {x: self.rare.get(x, self.most) * (1. if len(x) > 1 else .3) for x in g}; total = sum(w.values()) or 1; return np.array([sum(w[x] for x in g & h) / total for h in self.has], np.float32)
 
 
+def facts(s, texts, pictures):
+    """What estimate() knows of each search: its meaning, its length and how many pictures it finds."""
+    size = torch.tensor([[float(t.isascii()), *(float(len(t.split()) if t.isascii() else len(t)) == k for k in range(1, 7))] for t in texts]); return torch.cat([s.vectors(texts), size, torch.tensor(pictures)[:, None].float().log1p()], 1)
+
+
+def estimate(s, texts, pictures, d):
+    """How likely it is that somebody types each of these, 0 to 5. d: model/suggest.pt"""
+    return (facts(s, texts, pictures) @ d["weight"] + d["bias"]).clamp(0, 5)
+
+
 CUT = r"[，。！？；：,.!?;:]"
 
 
@@ -111,12 +129,12 @@ class Searcher:
         """index: made by "index", or None to fill it with add(). The processor is fast enough for one search at a time."""
         s = torch.load(model, map_location="cpu", weights_only=True); self.device, self.simple, self.tok, self.stamp = device, s["simple"], tokenizer(s["vocab"]), s["stamp"]; self.letters_count = s["letters"]
         self.net = Net(len(s["vocab"]), s["layers"]); left = self.net.load_state_dict({k: v[0].float() * v[1] if isinstance(v, list) else v for k, v in s["net"].items()}, strict=False); assert not left.unexpected_keys and all("position_ids" in k for k in left.missing_keys), left
-        self.net.eval().to(device); self.items = []
+        self.net.eval().to(device); self.items = []; self.suggester = Suggester([])
         if index:
             if not Path(index).exists(): raise FileNotFoundError(f"no index at {index}: run search.py index PARAGRAPHS.json first")
             d = torch.load(index, map_location="cpu", weights_only=True)
             if d["stamp"] != self.stamp or any("shows" not in x for x in d["items"]): raise ValueError("the index was made with another model or an older version: run search.py index again")
-            self.items = d["items"]; self.ready()
+            self.items = d["items"]; self.ready(); self.suggester = Suggester(d.get("suggest", []))
 
     @torch.no_grad()
     def add(self, paragraphs):
@@ -145,24 +163,53 @@ class Searcher:
         ways = [g for g in {frozenset(pieces(z)) for z in (q, SMALL.sub("", q))} if g]
         return torch.tensor([any(g <= h for g in ways) if h is not None else s > .999 and l >= SAID for h, s, l in zip(self.has, same.tolist(), like.tolist())])
 
-    def save(self, index=INDEX): Path(index).parent.mkdir(exist_ok=True); torch.save(dict(stamp=self.stamp, items=self.items), index)
+    def save(self, index=INDEX): Path(index).parent.mkdir(exist_ok=True); torch.save(dict(stamp=self.stamp, items=self.items, suggest=[{k: x[k] for k in ("text", "likely", "sha256")} for x in self.suggester.rows]), index)
 
     @torch.no_grad()
-    def find(self, typed, n=8):
-        """The n best pictures for what was typed: those that show it. When there are none, a longer description finds those closest in meaning. Empty when nothing fits."""
-        q = clean(typed, self.simple)[:LONGEST]; q = SAYING.get(q, q); word = VERY.fullmatch(q)
-        if not q or not self.items: return []
-        ids, mask = batch(self.tok, [DOG.sub("死了", q)], LONGEST, self.device); w, v = (x.cpu() for x in self.net(ids, mask)); like = self.net.compare(w, mask.cpu(), v, self.words, self.mask, self.whole)[0]; same = torch.from_numpy(self.letters.score(q)); s = like + self.letters_count * same; out = []
-        fits = self.shown(q, word, like, same)
+    def vectors(self, texts): return torch.cat([self.net(*batch(self.tok, texts[k:k + 256], LONGEST, self.device))[1].cpu() for k in range(0, len(texts), 256)])
+
+    def predict(self, paragraphs, typed, likely=LIKELY):
+        """Collects the searches to offer while somebody types: what the pictures show, their tags, and those in typed, {"好累": 5}. Only searches that find a picture stay."""
+        typed = {clean(e, self.simple): p for e, p in typed.items()}
+        say = {clean(e, self.simple) for x in paragraphs.values() for e in [*(x.get("shows") or []), *x.get("tag", [])]} | set(typed); say = sorted((e for e in say if 2 <= len(e) and (len(e.split()) <= 3 and e.isascii() or len(e) <= OFFERED) and not re.search(r"[^\w ]", e) and not UNASKED.search(e) and not e.isdecimal()), key=len)
+        found = []
+        for k in range(0, len(say), 128): some = say[k:k + 128]; found += [self.rank(e, FOUND, x)[0] for e, x in zip(some, self.read([self.meaning(e)[0] for e in some]))]
+        say, found = [e for e, f in zip(say, found) if f], [f for f in found if f]; guess = estimate(self, say, [len(f) for f in found], torch.load(likely, map_location="cpu", weights_only=True)).tolist() if likely else [0.] * len(say)
+        rows = [dict(text=e, likely=round(typed.get(e) or g, 3), sha256=[self.items[i]["sha256"] for i in f if self.items[i].get("sha256")], pictures=len(f)) for e, f, g in zip(say, found, guess)]
+        self.suggester = Suggester(rows); return len(rows)
+
+    def suggest(self, typed, n=8): return self.suggester(clean(typed, self.simple)[:LONGEST], n)
+
+    def meaning(self, typed):
+        """What was typed without 奶蛙 and other words that fit every picture, the feeling when it is only one, and whether nothing else was typed."""
+        q = clean(typed, self.simple)[:LONGEST]; bare = ABOUT.sub("", q).strip(); q, every = bare if len(bare) > 1 or bare in FEELING else q, bool(q) and not bare; q = SAYING.get(q, q); return q, VERY.fullmatch(q), every
+
+    @torch.no_grad()
+    def read(self, texts):
+        """Vectors of the words and of the whole text, for each of these."""
+        ids, mask = batch(self.tok, [DOG.sub("死了", q) for q in texts], LONGEST, self.device); w, v = (x.cpu() for x in self.net(ids, mask)); return [(w[i:i + 1, :n], v[i:i + 1]) for i, n in enumerate(mask.sum(1).tolist())]
+
+    @torch.no_grad()
+    def rank(self, typed, n=8, read=None):
+        """The numbers of the n best pictures for what was typed, how well each fits, and the vectors of the typed words."""
+        q, word, all_ = self.meaning(typed)
+        if not q or not self.items: return [], None, None
+        w, v = read or self.read([q])[0]; like = self.net.compare(w, torch.ones(w.shape[:2]), v, self.words, self.mask, self.whole)[0]; same = torch.from_numpy(self.letters.score(q)); s = like + self.letters_count * same
+        fits = torch.ones(len(self.items), dtype=torch.bool) if all_ else self.shown(q, word, like, same)
         if not fits.any() and not word and VERB.match(q): fits = self.shown(VERB.sub("", q), None, like, same)
-        size = len(re.findall("[\u4e00-\u9fff]", q)) + 2 * len(re.findall("[a-z0-9]+", q))
+        full = clean(typed, self.simple); size = len(re.findall("[\u4e00-\u9fff]", full)) + 2 * len(re.findall("[a-z0-9]+", full))
         if not fits.any() and not word and size >= 4: fits = (same > .999) & (like >= MEANT)
         long = len(re.findall("[\u4e00-\u9fff]|[a-z0-9]+", q)) >= LONGER
         if not fits.any() and long: fits = (like >= MEANT) & (like >= like.max() - SPREAD)
         elif not fits.any() and not word and size >= SHORT:
             near = np.full(len(self.items), -1., np.float32); np.maximum.at(near, self.owner, (v @ self.show.T)[0].numpy()); fits = torch.from_numpy(near >= NEAR) & (like >= MEANT)
             if re.match("不|没|别|讨厌", q): fits &= torch.tensor([not any(len(e) > 1 and e in q for e in x["shows"] or []) for x in self.items])      # 上班 is no answer to 不想上班
-        for i in s.masked_fill(~fits, -torch.inf).argsort(descending=True)[:min(n, int(fits.sum()))].tolist():
+        return s.masked_fill(~fits, -torch.inf).argsort(descending=True)[:min(n, int(fits.sum()))].tolist(), s, w
+
+    def find(self, typed, n=8):
+        """The n best pictures for what was typed: those that show it. When there are none, a longer description finds those closest in meaning. Empty when nothing fits."""
+        at, s, w = self.rank(typed, n); out = []
+        for i in at:
             x = self.items[i]; fit = (w[0] @ x["words"].float().T)[1:-1]; cuts = [p for p in re.split(CUT, x["text"])]; best = max((k for k, p in enumerate(cuts) if p.strip()), key=lambda k: float(fit[:, x["part"] == k].amax(1).mean()) if (x["part"] == k).any() else -1., default=0)
             out.append(dict(name=x["name"], score=round(float(s[i]), 2), text=x["text"], part=cuts[best].strip(), **({"sha256": x["sha256"]} if x.get("sha256") else {})))
         return out
@@ -190,12 +237,13 @@ def serve(s, port, folder):
 
         def do_GET(self):
             u = urlsplit(self.path); ask = parse_qs(u.query); name = unquote(u.path[9:])
+            try: n = min(MOST, max(1, int(ask.get("n", ["8"])[0])))
+            except ValueError: n = 8
             if u.path == "/": self.send(PAGE.encode(), "text/html; charset=utf-8")
             elif u.path == "/search":
-                try: n = min(MOST, max(1, int(ask.get("n", ["8"])[0])))
-                except ValueError: n = 8
                 with one: found = s.find(ask.get("q", [""])[0], n)
                 self.send(json.dumps(dict(data=found), ensure_ascii=False).encode(), "application/json; charset=utf-8")
+            elif u.path == "/suggest": self.send(json.dumps(dict(data=[dict(text=x["text"], sha256=x["sha256"]) for x in s.suggest(ask.get("q", [""])[0], n)]), ensure_ascii=False).encode(), "application/json; charset=utf-8")
             elif u.path.startswith("/picture/") and folder and name in names and (folder / name).is_file(): self.send((folder / name).read_bytes(), mimetypes.guess_type(name)[0] or "application/octet-stream")
             else: self.send(b"not found", "text/plain", 404)
 
@@ -215,7 +263,7 @@ if __name__ == "__main__":
             if not a.pictures.is_dir(): sys.exit(f"no folder at {a.pictures}")
             there = [k for k in all if (a.pictures / k).is_file()]; print(f"{len(there)} of {len(all)} pictures are in {a.pictures}")
             for k in there: all[k]["sha256"] = hashlib.sha256((a.pictures / k).read_bytes()).hexdigest()
-        n = s.add(all); s.save(a.index); print(f"{a.index}: {n} pictures can be found"); sys.exit()
+        n = s.add(all); m = s.predict(all, json.loads(TYPED.read_text(encoding="utf-8"))); s.save(a.index); print(f"{a.index}: {n} pictures can be found, {m} searches can be predicted"); sys.exit()
     try: s = Searcher(a.index, a.model)
     except (FileNotFoundError, ValueError) as e: sys.exit(str(e))
     if a.do == "serve": serve(s, a.port, a.pictures)
