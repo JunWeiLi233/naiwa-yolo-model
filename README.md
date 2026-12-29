@@ -23,6 +23,8 @@ upload  →  1. detector  →  accepted pictures  →  2. similar pictures  → 
           not sure: a person decides
 ```
 
+On a weak computer, use the [light versions](#student-models-light-versions-for-a-weak-computer) of the detector, restore and search.
+
 ## Install
 
 You need Python 3.12 or newer. It runs on a Mac, on an NVIDIA GPU, or more slowly on a plain CPU.
@@ -104,6 +106,38 @@ python scripts/transform.py pig.jpg out                 # the pig keeps its form
 
 More in [guide 7](docs/transform.md): the options, what can go wrong, results and training.
 
+## Student models: light versions for a weak computer
+
+Three of the models now have a light version, made for a computer with 8 GB of memory and a slow processor. Each one is a small network that learned from the large model, its teacher. They need no graphics card and no PyTorch. Together they are 23 MB instead of 152 MB, 6 to 10 times as fast, and need 4 to 12 times less memory. The quality is the same or nearly the same.
+
+| Teacher → student | Detector | Restore | Search |
+|---|---|---|---|
+| **Files in `model/student/`** | `detect.onnx`, `detect.json` | `restore_erase.onnx`, `restore_grow4.onnx`, `restore_grow2.onnx` | `search.onnx` |
+| **Size** | 40.5 → **10.3 MB** | 51.4 → **7.8 MB** | 60.0 → **4.8 MB** |
+| **Time on two slow cores** | 0.8 → **0.12 s** a picture | 49 → **7.6 s** for a 240-pixel picture made 1920 pixels large | 0.06 → **0.006 s** a search, and it starts in 1 s instead of 20 |
+| **Memory at most** | 600 → **135 MB** | 6,000 → **510 MB** | 1,100 → **240 MB** |
+| **Quality on test pictures** | "Does it contain 奶蛙?" F1 0.965 → **0.973**. Finding each one: 0.942 → **0.940** | Removing watermarks: 29.7 → **30.1 dB**. Enlarging: 31.4 → **31.2 dB** (Real-ESRGAN: 29.1) | The right picture comes first: 65% → **68%**. It is in the first 5: 88% → **88%** |
+
+```bash
+pip install onnxruntime numpy pillow opencv-python      # all they need, instead of requirements.txt
+
+python scripts/student_detect.py check path/to/pictures
+python scripts/student_restore.py path/to/pictures downloads
+python scripts/student_search.py index data/search_paragraphs.json data/search_shows.json
+python scripts/student_search.py find 不想上班
+```
+
+In Python they are used like the large ones, for example `from student_detect import Checker`. They use up to 4 processor cores; set `NAIWA_THREADS=2` for fewer.
+
+**What to know**
+
+- **Where this was measured.** Time and memory: teacher and student on the same pictures, on two slow cores of an Apple M5, without its graphics chip. They stand in for a weak computer. An Intel or AMD processor and a real 8 GB computer have not been tried yet.
+- **Detector.** It is stricter than its teacher. It overlooks 9 of 383 pictures with 奶蛙 instead of 2, and accepts 12 of 526 others instead of 26.
+- **Restore.** Of 51 pictures with a readable real watermark, 3 are still readable afterwards, against 1 with the teacher. Busy backgrounds and thin lines become a little softer. The enlarger practised on the same kinds of damage as in the test, and was tested twice: its first version reached 30.5 dB. Larger pictures took 6 to 12 s and up to 0.6 GB. It cannot take detail from larger copies of a picture yet, and there is no `detail.pt` step.
+- **Search.** For a fair test, teacher and student were trained once more without the test pictures; the numbers are theirs. They count only the one picture a search was written for, so they are lower than the 86% above, which counts every picture that fits.
+
+The students of the other models are still in training. `scripts/train_student_detect.py`, `train_student_restore.py` and `train_student_search.py` train these three again; the first lines of each file explain how.
+
 ## What is in the repository
 
 | Folder | Contents |
@@ -112,6 +146,7 @@ More in [guide 7](docs/transform.md): the options, what can go wrong, results an
 | `model/` | The seven models, the detector's limits (`gallery.json`) and its full test output |
 | `scripts/` | Detector: `gallery_check.py`, `train.py`, `evaluate.py`. Similar pictures: `similar.py`, `mark_similar.py`, `train_similar.py`. Tags: `tag.py`, `train_tags.py`. Collections: `collect.py`, `train_collections.py`. Restore: `restore.py`, `restore_data.py`, `restore_nets.py`, `restore_sd.py`, `restore_library.py`, `restore_text.py`, `read_text.swift`, `train_restore.py`. Search: `search.py`, `train_search.py`, `suggest.py`, `train_suggest.py`. Transform: `transform.py`, `transform_data.py`, `transform_nets.py`, `subject_mask.swift`, `train_transform.py`. The rest build training pictures, or combine and score detector versions |
 | `data/` | Source pictures (PDF), the theme tags for the second model, the tags and names for the third, the collection labels and titles for the fourth, and the paragraphs, lists, searches, words and pinyin for the sixth, and the labels of the training pictures for the seventh |
+| `model/student/` | The light models. The scripts that run them begin with `student_`, those that train them with `train_student_` |
 
 The training pictures are not included.
 
@@ -132,4 +167,5 @@ Contributions are welcome under the [MIT License](LICENSE):
 - **The restore model.** Its enlarging part is fine-tuned from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) x4plus, which is under the BSD 3-Clause license: see [`model/restore_LICENSE.txt`](model/restore_LICENSE.txt). The optional `model/detail.pt` is made from Stable Diffusion 2.1 (CreativeML OpenRAIL++-M, which forbids some uses) and OSEDiff (Apache-2.0): see [`model/detail_LICENSE.txt`](model/detail_LICENSE.txt).
 - **The search model.** `model/search.pt` is made from [SciBERT](https://github.com/allenai/scibert), which is under Apache-2.0, and learned Chinese from SigLIP 2, also under Apache-2.0.
 - **The transform model.** `model/transform.pt` is made from Stable Diffusion 2.1 (CreativeML OpenRAIL++-M, which forbids some uses) and needs it to run: see [`model/transform_LICENSE.txt`](model/transform_LICENSE.txt).
+- **The student models.** Each keeps the conditions of its teacher. `detect.onnx` began as Ultralytics YOLO11s: AGPL-3.0, like the detector. The two `restore_grow` files learned from `restore.pt` and `detail.pt`, so the conditions of both apply, also the forbidden uses of Stable Diffusion 2.1: see [`model/restore_LICENSE.txt`](model/restore_LICENSE.txt) and [`model/detail_LICENSE.txt`](model/detail_LICENSE.txt). `search.onnx` learned from `search.pt`: Apache-2.0.
 - **The pictures and characters.** 奶蛙, 奶龙 and the pictures in `data/` belong to their owners.
