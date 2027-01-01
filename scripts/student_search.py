@@ -178,8 +178,9 @@ class Searcher:
 
     def ready(self):
         """Puts the vectors of all pictures into one table, and notes which pictures show what."""
-        join = lambda k, n: np.concatenate([x[k] for x in self.items]).astype(np.float32) if self.items else np.zeros((0, n), np.float32)
-        self.words, self.show = join("words", WORD), join("show", WHOLE); self.begin = np.cumsum([0, *(len(x["words"]) for x in self.items)])[:-1]; self.owner = np.array([i for i, x in enumerate(self.items) for _ in x["show"]], int)
+        join = lambda k, n: np.concatenate([x[k] for x in self.items]) if self.items else np.zeros((0, n), np.float16)
+        self.words, self.show = join("words", WORD), join("show", WHOLE).astype(np.float32); self.begin = np.cumsum([0, *(len(x["words"]) for x in self.items)])[:-1]; self.owner = np.array([i for i, x in enumerate(self.items) for _ in x["show"]], int)
+        for x, a in zip(self.items, self.begin): x["words"] = self.words[a:a + len(x["words"])]      # kept once, with 16 bits; compare() needs 32
         self.whole = np.stack([x["whole"] for x in self.items]).astype(np.float32) if self.items else np.zeros((0, WHOLE), np.float32); self.letters = Letters([x["read"] for x in self.items]); self.listed = np.array([x["shows"] is not None for x in self.items], bool)
         self.has = places(set().union(*map(pieces, x["shows"])) if x["shows"] is not None else None for x in self.items); self.ends = places({e[-1:] for e in x["shows"] or [] if e not in OTHER} for x in self.items); self.feel = {}
 
@@ -187,7 +188,10 @@ class Searcher:
         """How well every typed word is found in each paragraph, plus how alike the texts are as a whole. some: only for the pictures with these numbers, which is much faster."""
         if some is None: words, begin, whole = self.words, self.begin, self.whole
         else: parts = [self.words[self.begin[i]:self.begin[i] + len(self.items[i]["words"])] for i in some]; words, begin, whole = np.concatenate(parts), np.cumsum([0, *map(len, parts)])[:-1], self.whole[some]
-        return self.scale[0] * np.maximum.reduceat(w @ words.T, begin, axis=1).mean(0) + self.scale[1] * (whole @ v)
+        best = np.empty((len(w), len(begin)), np.float32); ends = [*begin[1:], len(words)]
+        for i in range(0, len(begin), 128):     # in strips, because the table needs twice the memory while it is used
+            j = min(i + 128, len(begin)); a = begin[i]; best[:, i:j] = np.maximum.reduceat(w @ words[a:ends[j - 1]].astype(np.float32).T, begin[i:j] - a, axis=1)
+        return self.scale[0] * best.mean(0) + self.scale[1] * (whole @ v)
 
     def with_all(self, where, g):
         """Which pictures have all of these pieces."""
@@ -269,7 +273,7 @@ class Searcher:
         """The n best pictures for what was typed: those that show it. When there are none, a longer description finds those closest in meaning. Empty when nothing fits."""
         at, s, w = self.rank(typed, n); out = []
         for i in at:
-            x = self.items[i]; fit = w[1:-1] @ self.words[self.begin[i]:self.begin[i] + len(x["words"])].T; cuts = re.split(CUT, x["text"]); best = max((k for k, p in enumerate(cuts) if p.strip()), key=lambda k: float(fit[:, x["part"] == k].max(1).mean()) if len(fit) and (x["part"] == k).any() else -1., default=0)
+            x = self.items[i]; fit = w[1:-1] @ x["words"].astype(np.float32).T; cuts = re.split(CUT, x["text"]); best = max((k for k, p in enumerate(cuts) if p.strip()), key=lambda k: float(fit[:, x["part"] == k].max(1).mean()) if len(fit) and (x["part"] == k).any() else -1., default=0)
             out.append(dict(name=x["name"], score=round(float(s[i]), 2), text=x["text"], part=cuts[best].strip(), **({"sha256": x["sha256"]} if x.get("sha256") else {})))
         return out
 

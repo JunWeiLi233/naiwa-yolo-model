@@ -9,3 +9,5 @@ __pycache__/
 review/
 accepted/
 model/detail.pt
+model/splat/
+model/student/best/

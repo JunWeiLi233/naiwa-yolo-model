@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>奶蛙 in 3D</title>
+<style>
+:root { --bg:#f6f7f3; --card:#fff; --ink:#20251d; --soft:#5f6859; --line:#d9ded2; --focus:#e0007a; --lit:#fff; --far:#dfe3d8; color-scheme:light dark }
+@media (prefers-color-scheme:dark) { :root { --bg:#171a15; --card:#22261f; --ink:#eef1ea; --soft:#a8b1a0; --line:#3a4035; --focus:#ff5cb0; --lit:#59604f; --far:#1a1d17 } }
+* { box-sizing:border-box }
+body { margin:0; height:100dvh; display:grid; grid-template-rows:minmax(0,1fr) auto; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui,"PingFang SC",sans-serif }
+#stage { position:relative; min-height:0; background:radial-gradient(ellipse 75% 80% at 50% 52%, var(--lit), var(--far)) }
+canvas { position:absolute; inset:0; width:100%; height:100%; cursor:grab; outline:none }
+canvas:active { cursor:grabbing }
+canvas:focus-visible { outline:3px solid var(--focus); outline-offset:-3px }
+#photo { position:absolute; left:16px; top:16px; margin:0; width:clamp(92px,16vw,190px); pointer-events:none }
+#photo img { width:100%; max-height:34vh; object-fit:contain; object-position:left top; display:block; border-radius:8px }
+#photo figcaption { color:var(--soft); font-size:13px; margin-top:4px; overflow-wrap:anywhere }
+#say { position:absolute; inset:auto 16px 12px; margin:0; text-align:center; color:var(--soft); font-size:14px; pointer-events:none }
+#say.bad { color:#c9543f; font-size:16px; bottom:45% }
+footer { display:flex; gap:10px; align-items:center; padding:12px 16px; border-top:1px solid var(--line); background:var(--card); min-width:0 }
+button { font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 14px; cursor:pointer; white-space:nowrap; flex:none }
+button:focus-visible { outline:3px solid var(--focus); outline-offset:2px }
+#list { display:flex; gap:8px; overflow-x:auto; min-width:0; padding:3px; margin-left:auto }
+#list button { padding:3px; width:58px; height:58px }
+#list button[aria-pressed=true] { border-color:var(--ink); box-shadow:0 0 0 1px var(--ink) }
+#list img { width:100%; height:100%; object-fit:cover; border-radius:5px; display:block }
+@media (max-width:560px) { footer { flex-wrap:wrap } #list { margin-left:0; flex-basis:100% } }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas aria-label="奶蛙 in 3D. Drag or use the arrow keys to turn, plus and minus to zoom."></canvas>
+  <figure id="photo" hidden><img alt="The photo it was made from"><figcaption></figcaption></figure>
+  <p id="say" role="status">Loading…</p>
+</div>
+<footer><button id="turn">Stop turning</button><button id="front">Front</button><div id="list" hidden></div></footer>
+<!--FIGURES-->
+<script>/*VIEWER*/</script>
+<script>
+const ALL = /*DATA*/[]
+const $ = q => document.querySelector(q), canvas = $("canvas")
+const bytes = i => { const t = atob($(`#figure${i}`).textContent), b = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) b[k] = t.charCodeAt(k); return b.buffer }
+const say = (text, bad) => { $("#say").textContent = text; $("#say").className = bad ? "bad" : "" }
+let view, start, now = -1
+async function open(i) {
+  if (i === now) return
+  now = i; const it = ALL[i]; say("Loading…")
+  try {
+    await new Promise(done => setTimeout(done, 30)); if (i !== now) return // first show that it is loading
+    if (start) { view = await start; if (i !== now) return; await view.show(bytes(i)) } else view = await (start = splatView(canvas, bytes(i), { full: true }))
+    if (i !== now) return
+    $("#photo").hidden = !it.photo; if (it.photo) $("#photo img").src = it.photo
+    $("#photo figcaption").textContent = it.name; document.title = `${it.name} – 奶蛙 in 3D`
+    document.querySelectorAll("#list button").forEach((b, k) => b.setAttribute("aria-pressed", k === i))
+    label(); say(matchMedia("(pointer: coarse)").matches ? "Drag to turn · pinch to zoom" : "Drag to turn · scroll to zoom")
+  } catch (e) { say(`This 3D picture could not be shown. ${e.message}`, true) }
+}
+const label = () => { $("#turn").textContent = view.turning ? "Stop turning" : "Turn by itself" }
+canvas.addEventListener("turning", () => view && label())
+$("#turn").onclick = () => view?.turn(!view.turning); $("#front").onclick = () => view?.home()
+if (ALL.length > 1) {
+  $("#list").hidden = false
+  ALL.forEach((it, i) => { const b = document.createElement("button"), im = new Image(); im.src = it.photo; im.alt = it.name; b.append(im); b.onclick = () => open(i); $("#list").append(b) })
+}
+if (ALL.length) open(0); else say("There is nothing to show yet.", true)
+</script>
+</body>
+</html>

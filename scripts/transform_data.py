@@ -23,13 +23,14 @@ WORDS = {  # what a caption can say; SigLIP 2 picks one of each group
 }
 
 
-def find_masks(files, folder):
-    """The subject of every picture, as a grey picture of the same size. Needs macOS 14 or newer."""
+def find_masks(files, folder, boxes=None):
+    """The subject of every picture, as a grey picture of the same size. Needs macOS 14 or newer. boxes: for each picture None or (x0, y0, x1, y1) in parts of the picture, to keep only what is in there."""
     folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
     if sys.platform != "darwin": raise SystemExit("Finding the subject needs a Mac with macOS 14 or newer.")
-    if not TOOL.exists(): TOOL.parent.mkdir(parents=True, exist_ok=True); subprocess.run(["swiftc", "-O", str(ROOT / "scripts" / "subject_mask.swift"), "-o", str(TOOL)], check=True)
-    out = [folder / (Path(f).stem + ".png") for f in files]; todo = [(f, m) for f, m in zip(files, out) if not m.exists()]
-    if todo: subprocess.run([str(TOOL)], input="".join(f"{Path(f).resolve()}\t{m.resolve()}\n" for f, m in todo), text=True, capture_output=True, check=True)
+    source = ROOT / "scripts" / "subject_mask.swift"
+    if not TOOL.exists() or TOOL.stat().st_mtime < source.stat().st_mtime: TOOL.parent.mkdir(parents=True, exist_ok=True); subprocess.run(["swiftc", "-O", str(source), "-o", str(TOOL)], check=True)
+    out = [folder / (Path(f).stem + ".png") for f in files]; todo = [(f, m, b) for f, m, b in zip(files, out, boxes or [None] * len(out)) if not m.exists()]
+    if todo: subprocess.run([str(TOOL)], input="".join(f"{Path(f).resolve()}\t{m.resolve()}" + ("\t" + ",".join(f"{v:.4f}" for v in b) if b else "") + "\n" for f, m, b in todo), text=True, capture_output=True, check=True)
     return out
 
 

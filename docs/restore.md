@@ -1,6 +1,6 @@
 # Guide 5: clean and enlarge pictures for download (去水印与高清放大)
 
-[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md) · [Guide 4: collections](collections.md) · **Guide 5: restore** · [Guide 6: search](search.md) · [Guide 7: transform](transform.md)
+[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md) · [Guide 4: collections](collections.md) · **Guide 5: restore** · [Guide 6: search](search.md) · [Guide 7: transform](transform.md) · [Guide 8: 3D](splat.md)
 
 `model/restore.pt` removes the watermark from a 奶蛙 picture and makes the picture larger and sharp, up to 2048 pixels. Captions that belong to the meme, such as 切换战斗模式😡, stay, and blurry ones are drawn again with clean letters.
 
@@ -171,4 +171,4 @@ To cover a new kind of watermark, add it to `watermark` in [`restore_data.py`](.
 - **Enlarger (16.7 million weights):** the network of [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) x4plus, trained further on 奶蛙 pictures.
 - **Detail model (950 million weights, 8 million of them ours):** Stable Diffusion 2.1 with OSEDiff, which turns a rough picture into a natural one in a single step. Trained further on 奶蛙 pictures, so that it keeps soft edges and the right eye colors. Its result is mixed with the enlarger's.
 - **Training pictures are made, not collected.** Watermarks in the style of 小红书, 抖音, 微博, bilibili, 知乎, 豆包 and others are drawn on clean pictures, which are then shrunk and saved badly, as happens when memes are shared. Meme captions are drawn on both the damaged and the clean picture, so the model learns to keep them.
-- **Real watermarked pictures were never trained on.** They are the test.
+- **The real watermarked pictures of the test were never trained on.** But 8 of the 1,040 learning pictures also have a real watermark, a rest of one or the name of a photographer. We noticed this only later. None of the 8 is among the test pictures.

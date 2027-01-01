@@ -15,6 +15,7 @@ usage: train_student_detect.py start                  makes both starting points
                                                       the teacher in the same way: score teacher val, score teacher test --set teacher
        train_student_detect.py export FILE.pt OUT.onnx
        train_student_detect.py same FILE.pt OUT.onnx  40 pictures: does the runtime find the same boxes as ultralytics?
+The installed detect.onnx is runs/student/detect/round2/s_best.pt after one more step: student_eight_detect.py make, which lets it calculate in 8 bits (10.3 MB instead of 19.0). `finish` installs the 32-bit file
 train, weigh, finish and score stop after --minutes with exit code 75; the same command goes on until it ends with 0. The settings of `train` must stay the same.
 Everything is written to runs/student/detect. The teacher never saw a val or test picture, and neither do the students. But 51 training pictures of dataset_v15 are nearly the same as one
 of them (near_copies.json): the teacher and the first round learned from these, the second round leaves them out. `score` also prints the numbers without the val or test pictures in question.

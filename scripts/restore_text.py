@@ -19,7 +19,9 @@ def read(rgb):
     if sys.platform != "darwin": return []
     if not READER.exists():
         if not shutil.which("swiftc"): return []
-        READER.parent.mkdir(exist_ok=True); subprocess.run(["swiftc", "-O", str(Path(__file__).with_name("read_text.swift")), "-o", str(READER)], check=True, capture_output=True)
+        READER.parent.mkdir(exist_ok=True)
+        try: subprocess.run(["swiftc", "-O", str(Path(__file__).with_name("read_text.swift")), "-o", str(READER)], check=True, capture_output=True)
+        except (subprocess.CalledProcessError, OSError): return []      # a Mac without Apple's command line tools: captions stay as they are
     with tempfile.TemporaryDirectory() as d:
         f = Path(d) / "a.png"; Image.fromarray(rgb).save(f); r = subprocess.run([str(READER)], input=str(f) + "\n", capture_output=True, text=True).stdout
     H, W = rgb.shape[:2]; return [(t, c, x * W, y * H, w * W, h * H) for t, c, x, y, w, h in json.loads(r or "[]")]

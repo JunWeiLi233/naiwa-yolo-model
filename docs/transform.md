@@ -1,6 +1,6 @@
 # Guide 7: turn anything into 奶蛙 (变身)
 
-[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md) · [Guide 4: collections](collections.md) · [Guide 5: restore](restore.md) · [Guide 6: search](search.md) · **Guide 7: transform**
+[Front page](../README.md) · [Guide 1: detector](detector.md) · [Guide 2: similar pictures](similar.md) · [Guide 3: tags](tags.md) · [Guide 4: collections](collections.md) · [Guide 5: restore](restore.md) · [Guide 6: search](search.md) · **Guide 7: transform** · [Guide 8: 3D](splat.md)
 
 `model/transform.pt` changes the subject of a picture into 奶蛙: a pig, a hippo, a chef, a kettle. The subject keeps its own form, and the rest of the picture stays.
 

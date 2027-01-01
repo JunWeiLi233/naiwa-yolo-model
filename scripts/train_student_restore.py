@@ -9,6 +9,14 @@ usage: train_student_restore.py prepare                      lists of pictures (
        train_student_restore.py score val|test               teacher and student on the same pictures, and a sheet to judge by eye
        train_student_restore.py peek erase|grow              a picture of what the student makes of validation pictures at this moment
 
+The installed files were made with these commands, one after the other:
+  eraser      erase
+              erase --name second --second runs/student/restore/erase.pt --batch 8 --steps 40000 --hours 3 --lr 4e-4 --every 1000
+              erase --name third --second runs/student/restore/erase_blend.pt --dots --truth .75 --batch 8 --steps 20000 --hours 1.6 --lr 2.5e-4 --every 1000       erase_blend.pt: .8 of the weights of the second training and .2 of the first
+              export --parts erase --name third
+  enlargers   grow
+              grow --name second --second runs/student/restore/grow.pt --late 2 --steps 60000 --hours 2.2 --every 1000
+              student_eight_restore.py make --grow runs/student/restore/grow_second.pt       lets them calculate in 8 bits
 lessons, erase, grow and score can work in pieces: with --minutes N they stop after N minutes with exit code 75 ("more to do").
 The same command goes on where it stopped, also after a crash, and ends with 0 when all is done.
 Only pictures of the teacher's own training list are learned from. Pictures with a real watermark are the test and never used here.
